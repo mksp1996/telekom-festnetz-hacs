@@ -1,0 +1,53 @@
+{
+  "title": "Telekom Landline",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Telekom landline availability",
+        "description": "The address is sent to Telekom for the check. The source is undocumented. Set the bandwidth unit only if known.",
+        "data": {
+          "name": "Display name",
+          "postcode": "Postal code",
+          "city": "City",
+          "street": "Street",
+          "house_number": "House number",
+          "house_number_suffix": "House number suffix",
+          "district": "District",
+          "interval": "Check interval (hours)",
+          "bandwidth_unit": "API value unit (raw = unchanged)"
+        }
+      }
+    },
+    "error": {
+      "invalid_address": "Enter a complete address and a five-digit German postal code.",
+      "cannot_connect": "Telekom request failed or the response format is unknown. Please try again later.",
+      "captcha_required": "Telekom requires interactive verification or returned an unknown verification status."
+    },
+    "abort": {
+      "already_configured": "This address is already configured."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "downstream": {
+        "name": "Maximum download"
+      },
+      "upstream": {
+        "name": "Maximum upload"
+      },
+      "last_check": {
+        "name": "Last successful check"
+      }
+    },
+    "binary_sensor": {
+      "bandwidth_reported": {
+        "name": "Positive bandwidth reported"
+      }
+    },
+    "button": {
+      "refresh": {
+        "name": "Check now"
+      }
+    }
+  }
+}

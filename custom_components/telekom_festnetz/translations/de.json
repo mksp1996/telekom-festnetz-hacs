@@ -1,0 +1,53 @@
+{
+  "title": "Telekom Festnetz",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Telekom Festnetz-Verfügbarkeit",
+        "description": "Die Adresse wird für die Abfrage an die Telekom gesendet. Die Datenquelle ist nicht offiziell dokumentiert. Bandbreiteneinheit nur einstellen, wenn bekannt.",
+        "data": {
+          "name": "Anzeigename",
+          "postcode": "PLZ",
+          "city": "Ort",
+          "street": "Straße",
+          "house_number": "Hausnummer",
+          "house_number_suffix": "Hausnummerzusatz",
+          "district": "Ortsteil",
+          "interval": "Prüfintervall (Stunden)",
+          "bandwidth_unit": "Einheit der API-Werte (raw = unverändert)"
+        }
+      }
+    },
+    "error": {
+      "invalid_address": "Bitte eine vollständige Adresse und fünfstellige PLZ eingeben.",
+      "cannot_connect": "Die Telekom-Abfrage ist fehlgeschlagen oder das Antwortformat ist unbekannt. Bitte später erneut versuchen.",
+      "captcha_required": "Telekom verlangt eine interaktive Prüfung oder meldet einen unbekannten Prüfstatus."
+    },
+    "abort": {
+      "already_configured": "Diese Adresse ist bereits eingerichtet."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "downstream": {
+        "name": "Maximaler Download"
+      },
+      "upstream": {
+        "name": "Maximaler Upload"
+      },
+      "last_check": {
+        "name": "Letzte erfolgreiche Prüfung"
+      }
+    },
+    "binary_sensor": {
+      "bandwidth_reported": {
+        "name": "Positive Bandbreite gemeldet"
+      }
+    },
+    "button": {
+      "refresh": {
+        "name": "Jetzt prüfen"
+      }
+    }
+  }
+}
