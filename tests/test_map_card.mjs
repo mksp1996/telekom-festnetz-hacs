@@ -102,13 +102,17 @@ test("native map initialization and toggles manage actual WMS layer", async () =
       remove() { this.map?.layers.delete(this); }, setParams(p) { this.options = { ...this.options, ...p }; } };
   }
   tile.wms = tile;
-  context.mockL = { map: () => map, tileLayer: tile };
+  let mapOptions;
+  context.mockL = { map: (_node, options) => { mapOptions = options; return map; }, tileLayer: tile };
   vm.runInNewContext("leafletPromise = Promise.resolve(mockL)", context);
   const card = new (elements.get("telekom-availability-card"))();
   card.setConfig({});
   card.isConnected = true;
   await card._start();
   assert.equal(card._map, map);
+  assert.equal(mapOptions.scrollWheelZoom, true);
+  assert.equal(mapOptions.minZoom, 4);
+  assert.equal(mapOptions.maxZoom, 18);
   assert.equal(card._coverage.url, "https://t-map.telekom.de/tmap2/geoserver/public/tmap/public/wms");
   assert.equal(card._coverage.options.transparent, true);
   assert.equal(map.layers.size, 2);

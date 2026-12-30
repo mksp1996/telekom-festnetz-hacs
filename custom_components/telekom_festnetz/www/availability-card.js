@@ -160,7 +160,7 @@ class TelekomAvailabilityCard extends HTMLElement {
       const L = await loadLeaflet();
       if (!this.isConnected || generation !== this._generation) return;
       this._L = L;
-      this._map = L.map(this._mapNode, { minZoom: 4, maxZoom: 18, scrollWheelZoom: false });
+      this._map = L.map(this._mapNode, { minZoom: 4, maxZoom: 18, scrollWheelZoom: true });
       this._map.attributionControl.setPrefix("Leaflet");
       this._fitGermany();
       const base = L.tileLayer(BASE_URL, {

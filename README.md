@@ -1,6 +1,6 @@
 # Telekom Festnetz für Home Assistant (HACS)
 
-**Beta 0.8.0 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
+**Beta 0.8.1 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
 
 Überwacht die vom Telekom-Backend gemeldete maximale Festnetz-Bandbreite, Glasfaser-Angebote und den Ausbaustatus. Kein Router, kein MeinMagenta-Login, keine Bestellung.
 
@@ -18,6 +18,12 @@
 Die Einrichtung prüft die Verbindung, bevor die Adresse gespeichert wird. Bei HTTP 503 oder unbekannter Antwort bitte später erneut versuchen. Mehrere verschiedene Adressen sind möglich.
 
 Manuelle Installation: den Ordner `custom_components/telekom_festnetz` nach `config/custom_components/` kopieren und Home Assistant neu starten.
+
+## Version 0.8.1 – Mausrad-Zoom
+
+In der Verfügbarkeitskarte lässt sich der Kartenausschnitt jetzt auch mit dem Mausrad vergrößern und verkleinern. Leaflet zoomt zur Position des Mauszeigers; die vorhandenen Zoomtasten und Touch-Bedienung bleiben erhalten.
+
+Nach dem HACS-Update Home Assistant neu starten und das Dashboard neu laden.
 
 ## Version 0.8.0 – Eigene kompakte Verfügbarkeitskarte
 

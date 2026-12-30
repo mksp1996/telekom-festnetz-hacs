@@ -26,7 +26,7 @@ class TestMapCard(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(card.CARD_FILE.is_file())
         self.assertTrue((card.STATIC_DIR / "vendor/leaflet.js").is_file())
         self.assertTrue((card.STATIC_DIR / "vendor/LEAFLET-LICENSE.txt").is_file())
-        self.assertTrue(card.CARD_RESOURCE.endswith("?v=0.8.0"))
+        self.assertTrue(card.CARD_RESOURCE.endswith("?v=0.8.1"))
 
 
 if __name__ == "__main__":
