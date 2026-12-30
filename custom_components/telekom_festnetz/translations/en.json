@@ -37,12 +37,6 @@
       "last_check": {
         "name": "Last successful check"
       },
-      "fiber_downstream": {
-        "name": "Maximum fiber download"
-      },
-      "fiber_upstream": {
-        "name": "Maximum fiber upload"
-      },
       "fiber_status": {
         "name": "Fiber rollout status",
         "state": {
@@ -61,9 +55,6 @@
       },
       "fiber_build_end": {
         "name": "Fiber rollout end"
-      },
-      "homes_passed_downstream": {
-        "name": "Fiber homes-passed bandwidth"
       },
       "technology": {
         "name": "Access technology",

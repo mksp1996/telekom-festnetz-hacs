@@ -206,7 +206,7 @@ async def async_check(address: Address) -> Availability:
     try:
         async with aiohttp.ClientSession(timeout=TIMEOUT, headers={
             "Accept": "application/json",
-            "User-Agent": "HomeAssistant-TelekomFestnetz/0.3",
+            "User-Agent": "HomeAssistant-TelekomFestnetz/0.4",
         }) as session:
             async with session.get(BASE + "usesCaptcha.do", params={
                 "source": "verfuegbarkeit"

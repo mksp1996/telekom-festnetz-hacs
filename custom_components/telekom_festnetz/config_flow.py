@@ -10,7 +10,7 @@ from .const import DOMAIN, DEFAULT_INTERVAL
 
 
 class TelekomConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    VERSION = 2
+    VERSION = 3
 
     async def async_step_user(self, user_input=None):
         errors = {}

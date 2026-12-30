@@ -9,7 +9,8 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import Address, Availability, TelekomError, async_check
-from .const import DOMAIN, PLATFORMS, DEFAULT_INTERVAL, HIDDEN_BANDWIDTH_KEYS
+from .const import DOMAIN, PLATFORMS, DEFAULT_INTERVAL
+from .migration import remove_obsolete_entities
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,17 +50,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Hide legacy duplicate bandwidth entities once, retaining their IDs."""
-    if entry.version > 2:
+    """Remove obsolete bandwidth entities from existing config entries."""
+    if entry.version > 3:
         return False
-    if entry.version == 1:
-        registry = er.async_get(hass)
-        for key in HIDDEN_BANDWIDTH_KEYS:
-            entity_id = registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{key}")
-            if entity_id is None:
-                continue
-            existing = registry.async_get(entity_id)
-            if existing is not None and existing.hidden_by is None:
-                registry.async_update_entity(entity_id, hidden_by=er.RegistryEntryHider.INTEGRATION)
-        hass.config_entries.async_update_entry(entry, version=2)
+    if entry.version < 3:
+        remove_obsolete_entities(er.async_get(hass), DOMAIN, entry.entry_id)
+        hass.config_entries.async_update_entry(entry, version=3)
     return True
