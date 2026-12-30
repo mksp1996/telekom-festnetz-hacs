@@ -5,10 +5,11 @@
     "@mksp1996"
   ],
   "config_flow": true,
+  "dependencies": ["frontend"],
   "documentation": "https://github.com/mksp1996/telekom-festnetz-hacs",
   "integration_type": "service",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/mksp1996/telekom-festnetz-hacs/issues",
   "requirements": [],
-  "version": "0.5.0"
+  "version": "0.6.0"
 }

@@ -1,6 +1,6 @@
 # Telekom Festnetz für Home Assistant (HACS)
 
-**Beta 0.5.0 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
+**Beta 0.6.0 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
 
 Überwacht die vom Telekom-Backend gemeldete maximale Festnetz-Bandbreite, Glasfaser-Angebote und den Ausbaustatus. Kein Router, kein MeinMagenta-Login, keine Bestellung.
 
@@ -18,6 +18,29 @@
 Die Einrichtung prüft die Verbindung, bevor die Adresse gespeichert wird. Bei HTTP 503 oder unbekannter Antwort bitte später erneut versuchen. Mehrere verschiedene Adressen sind möglich.
 
 Manuelle Installation: den Ordner `custom_components/telekom_festnetz` nach `config/custom_components/` kopieren und Home Assistant neu starten.
+
+## Version 0.6.0 – Interaktive Verfügbarkeitskarte
+
+Nach dem Update und Neustart erscheint **Telekom Verfügbarkeit** automatisch in der Home-Assistant-Seitenleiste. Die offizielle interaktive Telekom T-Map wird in einer eigenen Ansicht eingebettet, mit den Festnetz-Layern **Glasfaser** und **DSL** bereits ausgewählt.
+
+- Deutschlandweite Karte mit Zoom und Adresssuche.
+- Glasfaser bis 2.000 bzw. 1.000 Mbit/s, geplanter Glasfaser-Ausbau sowie VDSL 250/100 und DSL 16 (abhängig von der aktuellen Telekom-Legende).
+- Ein- und ausblendbare Kartenlayer; keine zusätzlichen Sensoren oder HACS-Frontend-Installation.
+- Eine gemeinsame Kartenansicht für alle eingerichteten Adressen, unabhängig von den Sensoren.
+
+Die Karte zeigt die von Telekom veröffentlichten Flächendaten. Sie ersetzt nicht die adressgenaue Prüfung der Sensoren oder die verbindliche Bestellprüfung. Beim Öffnen der Karte verbindet sich der Browser direkt mit der Telekom; die in Home Assistant hinterlegte Prüfadresse wird nicht automatisch übertragen. Eine Adresssuche in der Karte wird direkt an die Telekom gesendet.
+
+### Karte im eigenen Dashboard (optional)
+
+Als zusätzliche Karte in einem bestehenden Dashboard: Bearbeiten → Karte hinzufügen → Webseite; alternativ diesen YAML-Code verwenden:
+
+```yaml
+type: iframe
+url: https://t-map.telekom.de/tmap2/coverage_checker/?initLayerGroup=fixedline&initLayerIds=glasfaser%2Ccopper&lang=de
+aspect_ratio: "16:9"
+```
+
+[Telekom-Karte direkt im Browser öffnen](https://t-map.telekom.de/tmap2/coverage_checker/?initLayerGroup=fixedline&initLayerIds=glasfaser%2Ccopper&lang=de), falls der Browser oder die Telekom die Einbettung nicht zulässt. Die Integration verändert keine bestehenden Dashboards.
 
 ## Version 0.5.0 – Glasfaser 2.000
 
