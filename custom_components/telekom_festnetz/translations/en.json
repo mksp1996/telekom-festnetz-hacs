@@ -64,6 +64,15 @@
       },
       "homes_passed_downstream": {
         "name": "Fiber homes-passed bandwidth"
+      },
+      "technology": {
+        "name": "Access technology",
+        "state": {
+          "fiber": "Fiber (offer)",
+          "fixed_line": "DSL / fixed line",
+          "none": "No offer",
+          "unknown": "Unknown"
+        }
       }
     },
     "binary_sensor": {

@@ -17,7 +17,8 @@ class BandwidthReported(TelekomEntity, BinarySensorEntity):
 
     @property
     def is_on(self):
-        return self.coordinator.data.downstream > 0
+        value = self.coordinator.data.preferred_mbps("downstream")
+        return value > 0 if value is not None else None
 
 
 class FiberOffered(TelekomEntity, BinarySensorEntity):

@@ -52,6 +52,25 @@ class Availability:
         value = getattr(self, key)
         return value / 1000 if value is not None else None
 
+    @property
+    def preferred_technology(self) -> str:
+        """Prefer an explicitly reported FTTH offer over general bandwidth."""
+        # A purely announced rollout is not yet a substitute for DSL.
+        if self.fiber_offered is True and self.fiber_status not in (
+            "planning", "not_planned", "vvm_ongoing",
+        ):
+            return "fiber"
+        if self.downstream > 0:
+            return "fixed_line"
+        return "none" if self.fiber_offered is False else "unknown"
+
+    def preferred_mbps(self, direction: str) -> float | None:
+        """Select download/upload from the same technology, never mix them."""
+        if direction not in ("downstream", "upstream"):
+            raise ValueError("Invalid bandwidth direction")
+        key = f"fiber_{direction}" if self.preferred_technology == "fiber" else direction
+        return self.mbps(key)
+
 
 def _number(value):
     if isinstance(value, bool) or not isinstance(value, (str, int, float)):
@@ -187,7 +206,7 @@ async def async_check(address: Address) -> Availability:
     try:
         async with aiohttp.ClientSession(timeout=TIMEOUT, headers={
             "Accept": "application/json",
-            "User-Agent": "HomeAssistant-TelekomFestnetz/0.2",
+            "User-Agent": "HomeAssistant-TelekomFestnetz/0.3",
         }) as session:
             async with session.get(BASE + "usesCaptcha.do", params={
                 "source": "verfuegbarkeit"

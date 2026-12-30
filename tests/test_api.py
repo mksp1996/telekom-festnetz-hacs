@@ -99,6 +99,66 @@ class TestAvailability(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(api.TelekomError):
                 api.parse_availability({"maxDownstream": 0, "maxUpstream": 0, key: True})
 
+
+    def test_preferred_fiber_rates(self):
+        result = api.parse_availability({
+            "maxDownstream": 250000, "maxUpstream": 40000,
+            "fiberBandbreite": 0,
+            "empfehlungen": {"empfehlung": [
+                {"quelle": "tmagic", "maxDownloadKabel": 1000000, "maxUploadKabel": 500000},
+            ]},
+        })
+        self.assertEqual(result.preferred_technology, "fiber")
+        self.assertEqual(result.preferred_mbps("downstream"), 1000)
+        self.assertEqual(result.preferred_mbps("upstream"), 500)
+
+    def test_preferred_dsl_when_no_fiber_offer(self):
+        result = api.parse_availability({
+            "maxDownstream": 6016, "maxUpstream": 2400,
+            "fiberBandbreite": 0, "homespassedBandBreite": 1000000,
+            "empfehlungen": {"empfehlung": [{"quelle": "hpac"}]},
+            "tmagic": {"status": "homesPassed"},
+        })
+        self.assertEqual(result.preferred_technology, "fixed_line")
+        self.assertAlmostEqual(result.preferred_mbps("downstream"), 6.016)
+        self.assertAlmostEqual(result.preferred_mbps("upstream"), 2.4)
+
+    def test_missing_fiber_upload_never_mixes_dsl(self):
+        result = api.parse_availability({
+            "maxDownstream": 250000, "maxUpstream": 40000,
+            "fiberBandbreite": 1000000,
+        })
+        self.assertEqual(result.preferred_technology, "fiber")
+        self.assertEqual(result.preferred_mbps("downstream"), 1000)
+        self.assertIsNone(result.preferred_mbps("upstream"))
+
+    def test_unknown_fiber_still_reports_general_bandwidth(self):
+        result = api.parse_availability({"maxDownstream": 6016, "maxUpstream": 2400})
+        self.assertIsNone(result.fiber_offered)
+        self.assertEqual(result.preferred_technology, "fixed_line")
+        self.assertAlmostEqual(result.preferred_mbps("downstream"), 6.016)
+
+    def test_no_offer(self):
+        result = api.parse_availability({
+            "maxDownstream": 0, "maxUpstream": 0,
+            "fiberBandbreite": 0, "empfehlungen": {"empfehlung": []},
+        })
+        self.assertEqual(result.preferred_technology, "none")
+        self.assertEqual(result.preferred_mbps("downstream"), 0)
+
+
+    def test_pre_marketing_does_not_replace_dsl(self):
+        result = api.parse_availability({
+            "maxDownstream": 50000, "maxUpstream": 10000,
+            "tmagic": {"status": "vvmOngoing"},
+            "empfehlungen": {"empfehlung": [
+                {"quelle": "tmagic", "maxDownloadKabel": 1000000, "maxUploadKabel": 500000},
+            ]},
+        })
+        self.assertTrue(result.fiber_offered)
+        self.assertEqual(result.preferred_technology, "fixed_line")
+        self.assertEqual(result.preferred_mbps("downstream"), 50)
+
 from unittest.mock import patch
 
 

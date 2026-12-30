@@ -64,6 +64,15 @@
       },
       "homes_passed_downstream": {
         "name": "Glasfaser Homes-Passed-Bandbreite"
+      },
+      "technology": {
+        "name": "Anschlusstechnik",
+        "state": {
+          "fiber": "Glasfaser (Angebot)",
+          "fixed_line": "DSL / Festnetz",
+          "none": "Kein Angebot",
+          "unknown": "Unbekannt"
+        }
       }
     },
     "binary_sensor": {
