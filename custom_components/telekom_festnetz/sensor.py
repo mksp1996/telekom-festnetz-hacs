@@ -1,31 +1,60 @@
-"""Reported maximum bandwidth and last successful check."""
+"""Reported maximum DSL/general and fiber bandwidth, status and rollout dates."""
 from homeassistant.components.sensor import SensorEntity, SensorDeviceClass, SensorStateClass
+from homeassistant.const import UnitOfDataRate
 
+from .api import FIBER_STATES
 from .entity import TelekomEntity
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     coordinator = entry.runtime_data
-    async_add_entities([Bandwidth(coordinator, entry, key) for key in ("downstream", "upstream")]
-                       + [LastCheck(coordinator, entry)])
+    async_add_entities(
+        [Bandwidth(coordinator, entry, key) for key in (
+            "downstream", "upstream", "fiber_downstream", "fiber_upstream",
+            "homes_passed_downstream",
+        )] + [FiberStatus(coordinator, entry, "fiber_status")]
+        + [FiberDate(coordinator, entry, key) for key in ("fiber_build_start", "fiber_build_end")]
+        + [LastCheck(coordinator, entry)]
+    )
 
 
 class Bandwidth(TelekomEntity, SensorEntity):
+    _attr_device_class = SensorDeviceClass.DATA_RATE
+    _attr_native_unit_of_measurement = UnitOfDataRate.MEGABITS_PER_SECOND
     _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 3
     _attr_icon = "mdi:speedometer"
 
     def __init__(self, coordinator, entry, key):
         super().__init__(coordinator, entry, key)
         self.key = key
-        self.unit = entry.data.get("bandwidth_unit", "raw")
-        if self.unit != "raw":
-            self._attr_device_class = SensorDeviceClass.DATA_RATE
-            self._attr_native_unit_of_measurement = "Mbit/s"
 
     @property
     def native_value(self):
-        value = getattr(self.coordinator.data, self.key)
-        return value / 1000 if self.unit == "kbit/s" else value
+        return self.coordinator.data.mbps(self.key)
+
+
+class FiberStatus(TelekomEntity, SensorEntity):
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = sorted(set(FIBER_STATES.values()))
+    _attr_icon = "mdi:lan-connect"
+
+    @property
+    def native_value(self):
+        return self.coordinator.data.fiber_status
+
+
+class FiberDate(TelekomEntity, SensorEntity):
+    _attr_device_class = SensorDeviceClass.DATE
+    _attr_icon = "mdi:calendar-clock"
+
+    def __init__(self, coordinator, entry, key):
+        super().__init__(coordinator, entry, key)
+        self.key = key
+
+    @property
+    def native_value(self):
+        return getattr(self.coordinator.data, self.key)
 
 
 class LastCheck(TelekomEntity, SensorEntity):

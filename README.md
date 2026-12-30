@@ -1,10 +1,10 @@
 # Telekom Festnetz für Home Assistant (HACS)
 
-**Beta 0.1.0 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
+**Beta 0.2.0 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
 
-Überwacht die vom Telekom-Backend gemeldete maximale Festnetz-Bandbreite. Kein Router, kein MeinMagenta-Login, keine Bestellung.
+Überwacht die vom Telekom-Backend gemeldete maximale Festnetz-Bandbreite, Glasfaser-Angebote und den Ausbaustatus. Kein Router, kein MeinMagenta-Login, keine Bestellung.
 
-> Wichtig: Die verwendete Webschnittstelle ist nicht öffentlich dokumentiert. Beim Live-Test am 29.12.2026 war die Session erreichbar, der eigentliche Verfügbarkeitsabruf antwortete jedoch mit HTTP 503. Eine erfolgreiche echte Adressabfrage sowie die Einheit und Bedeutung der Daten sind deshalb noch nicht verifiziert. Die Integration ist experimentell, keine verbindliche Bestellprüfung. DSL/VDSL und FTTH werden in dieser Version nicht separat bestätigt.
+> Die Webschnittstelle ist nicht öffentlich dokumentiert. Ein erfolgreicher Live-Test an einer öffentlichen Adresse bestätigte das Bandbreitenformat (kbit/s) und separate Glasfaser-Tarifdaten sowie Ausbaustatus. Die Angaben sind unverbindlich; insbesondere kann ein Glasfaser-Angebot bereits während des Ausbaus angezeigt werden. Für die tatsächliche Bestellbarkeit bzw. den Aktivierungstermin den offiziellen Telekom-Check verwenden.
 
 ## Installation über HACS
 
@@ -13,23 +13,34 @@
 3. **Telekom Festnetz** herunterladen und Home Assistant neu starten.
 4. Einstellungen → Geräte & Dienste → Integration hinzufügen → **Telekom Festnetz**.
 5. Anzeigenamen, PLZ, Ort, Straße und Hausnummer eingeben, ggf. Ortsteil und Hausnummerzusatz ergänzen.
-6. Prüfintervall wählen (Standard 24 Stunden, mindestens 6 Stunden). Einheit der Backend-Bandbreitenwerte standardmäßig auf **raw** belassen; erst bei bekannter Einheit kbit/s oder Mbit/s auswählen.
+6. Prüfintervall wählen (Standard 24 Stunden, mindestens 6 Stunden). Alle Bandbreiten werden automatisch in Mbit/s angezeigt.
 
 Die Einrichtung prüft die Verbindung, bevor die Adresse gespeichert wird. Bei HTTP 503 oder unbekannter Antwort bitte später erneut versuchen. Mehrere verschiedene Adressen sind möglich.
 
 Manuelle Installation: den Ordner `custom_components/telekom_festnetz` nach `config/custom_components/` kopieren und Home Assistant neu starten.
 
+## Update von 0.1.0
+
+In HACS die Integration erneut herunterladen/aktualisieren und Home Assistant neu starten.
+Keine erneute Adress-Einrichtung nötig. Die vorhandenen Entitäts-IDs bleiben erhalten; die Einheiteneinstellung aus 0.1.0 wird nicht mehr verwendet. Beispiel: 6016 kbit/s → 6,016 Mbit/s. Alte Statistikwerte aus 0.1.0 wurden mit falscher bzw. fehlender Einheit aufgezeichnet; bei einer Statistik-Warnung unter Entwicklerwerkzeuge → Statistik die betroffenen alten Daten prüfen. Es werden keine historischen Daten automatisch gelöscht.
+
 ## Entitäten
 
 | Entität | Bedeutung |
 | --- | --- |
-| Maximaler Download | Gemeldeter maxDownstream (unverändert oder konfigurierte Umrechnung in Mbit/s) |
-| Maximaler Upload | Gemeldeter maxUpstream (unverändert oder konfigurierte Umrechnung in Mbit/s) |
+| Maximaler Download | Gemeldeter maxDownstream (Mbit/s) |
+| Maximaler Upload | Gemeldeter maxUpstream (Mbit/s) |
+| Maximaler Glasfaser-Download | Höchster gemeldeter Glasfaser-Tarifdownload bzw. fiberBandbreite (Mbit/s) |
+| Maximaler Glasfaser-Upload | Höchster gemeldeter Glasfaser-Tarifupload (Mbit/s) |
+| Glasfaser-Angebot gemeldet | An: explizite Glasfaser-Tarifempfehlung oder positive fiberBandbreite; aus: gültige Angebotsliste ohne Glasfaser und fiberBandbreite null |
+| Glasfaser-Ausbaustatus | Gemeldeter tmagic-Status, z. B. Vorvermarktung, Homes Passed, vorbereitet, erschlossen oder angeschlossen |
+| Glasfaser-Ausbaubeginn/-ende | Vom Backend gemeldeter Ausbauzeitraum (sofern vorhanden, keine Termingarantie) |
+| Glasfaser Homes-Passed-Bandbreite | Gemeldete Homes-Passed-Bandbreite (Mbit/s); keine Aussage zur sofortigen Nutzung |
 | Positive Bandbreite gemeldet | An bei einem positiven Download-Wert; aus bei null, keine verbindliche Aussage zur Bestellbarkeit |
 | Letzte erfolgreiche Prüfung | UTC-Zeitstempel der letzten gültigen Antwort |
 | Jetzt prüfen | Manuelle Abfrage, frühestens fünf Minuten nach dem letzten Abfrageversuch |
 
-Bei Netzwerk- oder Datenformatfehlern werden die Sensoren als technisch nicht verfügbar markiert, nicht als Bandbreite null. Keine Glasfaser-Verfügbarkeit aus hohen Bandbreiten ableiten. Es werden keine Rohantworten oder Adressen in Logs bzw. Entitätsattributen veröffentlicht.
+Bei Netzwerk- oder Datenformatfehlern werden die Sensoren als technisch nicht verfügbar markiert, nicht als Bandbreite null. Fehlende oder unverstandene Glasfaserwerte erscheinen als unbekannt, nicht als 0 oder aus. Glasfaser wird aus expliziten Datenfeldern und Tarifmerkmalen erkannt, nicht aus hohen DSL-Bandbreiten. Es werden keine Rohantworten oder Adressen in Logs bzw. Entitätsattributen veröffentlicht.
 
 ## Automation (Beispiel)
 
@@ -60,4 +71,4 @@ Nicht mit der Telekom verbunden. Für verbindliche Aussagen bitte den offizielle
 
 ## Tests
 
-`python -m unittest discover -s tests -v` (benötigt aiohttp). Tests prüfen den Client und Parser anhand synthetischer Antworten, nicht die reale Verfügbarkeit.
+`python -m unittest discover -s tests -v` (benötigt aiohttp). Tests prüfen den Client, Umrechnung und Parser anhand synthetischer Antworten. Ein erfolgreicher Live-Backend-Test bestätigte exemplarisch die Datenstruktur. Ein laufendes Home Assistant wird in diesen Tests nicht gestartet.

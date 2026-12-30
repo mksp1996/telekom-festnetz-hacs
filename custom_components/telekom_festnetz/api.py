@@ -1,7 +1,6 @@
 """Small asynchronous client for Telekom's undocumented availability endpoint."""
 from dataclasses import dataclass
-from datetime import datetime, timezone
-import json
+from datetime import date, datetime, timezone
 import math
 import re
 
@@ -40,6 +39,18 @@ class Availability:
     downstream: float
     upstream: float
     checked_at: datetime
+    fiber_offered: bool | None = None
+    fiber_downstream: float | None = None
+    fiber_upstream: float | None = None
+    fiber_status: str | None = None
+    fiber_build_start: date | None = None
+    fiber_build_end: date | None = None
+    homes_passed_downstream: float | None = None
+
+    def mbps(self, key: str) -> float | None:
+        """Convert the backend's kbit/s bandwidth to Mbit/s."""
+        value = getattr(self, key)
+        return value / 1000 if value is not None else None
 
 
 def _number(value):
@@ -54,16 +65,99 @@ def _number(value):
     return result
 
 
+# Known rollout phases; other values are deliberately left unknown.
+FIBER_STATES = {
+    "planning": "planning",
+    "notplanned": "not_planned",
+    "vvmongoing": "vvm_ongoing",
+    "homespassed": "homes_passed",
+    "homespassedplus": "homes_passed_plus",
+    "prepared": "prepared",
+    "homesprepared": "prepared",
+    "ready": "ready",
+    "homesready": "ready",
+    "connected": "connected",
+}
+
+
+def _optional_number(value):
+    try:
+        return _number(value)
+    except TelekomError:
+        return None
+
+
+def _provider_date(value):
+    if not isinstance(value, dict):
+        return None
+    try:
+        return date(value["year"], value["monthValue"], value["dayOfMonth"])
+    except (KeyError, ValueError, TypeError):
+        return None
+
+
+def _is_fiber_offer(offer):
+    """Use explicit FTTH identifiers, not bandwidth thresholds."""
+    source = str(offer.get("quelle") or "").casefold()
+    product = " ".join(
+        str(offer.get(key) or "").casefold()
+        for key in ("produktName", "zmpproduktName", "pibUrl", "zielUrl")
+    )
+    return source == "tmagic" or any(
+        token in product for token in ("glasfaser", "ftth", "fiber", "fibre")
+    )
+
+
 def parse_availability(payload):
-    """Only accept recognised bandwidth fields; never infer missing values."""
-    if not isinstance(payload, dict) or payload.get("error") or payload.get("errors"):
+    """Parse validated general rates and independent fiber evidence."""
+    if not isinstance(payload, dict) or any(payload.get(key) for key in (
+        "error", "errors", "erroneous", "unbekannterFehler",
+        "validierungsFehler", "fehlerPlz", "fehlerOrt", "fehlerStrasse",
+        "fehlerHausnummer", "fehlerHausnummerzusatz", "fehlerOrtsteil",
+    )):
         raise TelekomError("Unexpected or error response")
+    if payload.get("messageInvalidCaptcha"):
+        raise CaptchaRequired("Interactive verification required")
     if "maxDownstream" not in payload or "maxUpstream" not in payload:
         raise TelekomError("Bandwidth fields missing")
+
+    # A returned recommendation is not a guarantee of installation/activation.
+    recommendations = payload.get("empfehlungen")
+    offers = recommendations.get("empfehlung") if isinstance(recommendations, dict) else None
+    offer_list_valid = isinstance(offers, list) and all(
+        isinstance(offer, dict) and any(
+            offer.get(key) for key in ("quelle", "produktName", "zmpproduktName", "pibUrl", "zielUrl")
+        ) for offer in offers
+    )
+    fiber_offers = [
+        offer for offer in offers if isinstance(offer, dict) and _is_fiber_offer(offer)
+    ] if isinstance(offers, list) else []
+    downloads = [_optional_number(offer.get("maxDownloadKabel")) for offer in fiber_offers]
+    uploads = [_optional_number(offer.get("maxUploadKabel")) for offer in fiber_offers]
+    legacy_fiber = _optional_number(payload.get("fiberBandbreite"))
+    if legacy_fiber is not None and legacy_fiber > 0:
+        downloads.append(legacy_fiber)
+    fiber_downstream = max((x for x in downloads if x is not None and x > 0), default=None)
+    fiber_upstream = max((x for x in uploads if x is not None and x > 0), default=None)
+    fiber_offered = True if fiber_offers or fiber_downstream is not None else (
+        False if offer_list_valid and legacy_fiber == 0 else None
+    )
+
+    tmagic = payload.get("tmagic")
+    tmagic = tmagic if isinstance(tmagic, dict) else {}
+    raw_status = tmagic.get("status")
+    status = FIBER_STATES.get(re.sub(r"[^a-z]", "", raw_status.lower())) if isinstance(raw_status, str) else None
     return Availability(
         _number(payload["maxDownstream"]),
         _number(payload["maxUpstream"]),
         datetime.now(timezone.utc),
+        fiber_offered=fiber_offered,
+        fiber_downstream=fiber_downstream,
+        fiber_upstream=fiber_upstream,
+        fiber_status=status,
+        fiber_build_start=_provider_date(tmagic.get("ausbaudatumAnfang")),
+        fiber_build_end=_provider_date(tmagic.get("ausbaudatumEnde")),
+        homes_passed_downstream=_optional_number(payload.get("homespassedBandBreite")),
     )
 
 
@@ -93,7 +187,7 @@ async def async_check(address: Address) -> Availability:
     try:
         async with aiohttp.ClientSession(timeout=TIMEOUT, headers={
             "Accept": "application/json",
-            "User-Agent": "HomeAssistant-TelekomFestnetz/0.1",
+            "User-Agent": "HomeAssistant-TelekomFestnetz/0.2",
         }) as session:
             async with session.get(BASE + "usesCaptcha.do", params={
                 "source": "verfuegbarkeit"

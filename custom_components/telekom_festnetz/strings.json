@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Telekom landline availability",
-        "description": "The address is sent to Telekom for the check. The source is undocumented. Set the bandwidth unit only if known.",
+        "description": "The address is sent to Telekom for the check. Bandwidth is displayed in Mbit/s. The source is undocumented.",
         "data": {
           "name": "Display name",
           "postcode": "Postal code",
@@ -13,8 +13,7 @@
           "house_number": "House number",
           "house_number_suffix": "House number suffix",
           "district": "District",
-          "interval": "Check interval (hours)",
-          "bandwidth_unit": "API value unit (raw = unchanged)"
+          "interval": "Check interval (hours)"
         }
       }
     },
@@ -37,11 +36,42 @@
       },
       "last_check": {
         "name": "Last successful check"
+      },
+      "fiber_downstream": {
+        "name": "Maximum fiber download"
+      },
+      "fiber_upstream": {
+        "name": "Maximum fiber upload"
+      },
+      "fiber_status": {
+        "name": "Fiber rollout status",
+        "state": {
+          "planning": "Planning",
+          "not_planned": "Not planned",
+          "vvm_ongoing": "Pre-marketing",
+          "homes_passed": "Fiber in the street",
+          "homes_passed_plus": "Fiber at property boundary",
+          "prepared": "Building prepared",
+          "ready": "Building serviced",
+          "connected": "Connected"
+        }
+      },
+      "fiber_build_start": {
+        "name": "Fiber rollout start"
+      },
+      "fiber_build_end": {
+        "name": "Fiber rollout end"
+      },
+      "homes_passed_downstream": {
+        "name": "Fiber homes-passed bandwidth"
       }
     },
     "binary_sensor": {
       "bandwidth_reported": {
         "name": "Positive bandwidth reported"
+      },
+      "fiber_offered": {
+        "name": "Fiber offer reported"
       }
     },
     "button": {

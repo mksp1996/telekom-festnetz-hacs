@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Telekom Festnetz-Verfügbarkeit",
-        "description": "Die Adresse wird für die Abfrage an die Telekom gesendet. Die Datenquelle ist nicht offiziell dokumentiert. Bandbreiteneinheit nur einstellen, wenn bekannt.",
+        "description": "Die Adresse wird für die Abfrage an die Telekom gesendet. Bandbreiten werden in Mbit/s angezeigt. Die Datenquelle ist nicht offiziell dokumentiert.",
         "data": {
           "name": "Anzeigename",
           "postcode": "PLZ",
@@ -13,8 +13,7 @@
           "house_number": "Hausnummer",
           "house_number_suffix": "Hausnummerzusatz",
           "district": "Ortsteil",
-          "interval": "Prüfintervall (Stunden)",
-          "bandwidth_unit": "Einheit der API-Werte (raw = unverändert)"
+          "interval": "Prüfintervall (Stunden)"
         }
       }
     },
@@ -37,11 +36,42 @@
       },
       "last_check": {
         "name": "Letzte erfolgreiche Prüfung"
+      },
+      "fiber_downstream": {
+        "name": "Maximaler Glasfaser-Download"
+      },
+      "fiber_upstream": {
+        "name": "Maximaler Glasfaser-Upload"
+      },
+      "fiber_status": {
+        "name": "Glasfaser-Ausbaustatus",
+        "state": {
+          "planning": "Planung",
+          "not_planned": "Nicht geplant",
+          "vvm_ongoing": "Vorvermarktung",
+          "homes_passed": "Glasfaser in der Straße",
+          "homes_passed_plus": "Glasfaser an Grundstücksgrenze",
+          "prepared": "Haus vorbereitet",
+          "ready": "Gebäude erschlossen",
+          "connected": "Angeschlossen"
+        }
+      },
+      "fiber_build_start": {
+        "name": "Glasfaser-Ausbaubeginn"
+      },
+      "fiber_build_end": {
+        "name": "Glasfaser-Ausbauende"
+      },
+      "homes_passed_downstream": {
+        "name": "Glasfaser Homes-Passed-Bandbreite"
       }
     },
     "binary_sensor": {
       "bandwidth_reported": {
         "name": "Positive Bandbreite gemeldet"
+      },
+      "fiber_offered": {
+        "name": "Glasfaser-Angebot gemeldet"
       }
     },
     "button": {

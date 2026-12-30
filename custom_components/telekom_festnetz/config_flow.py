@@ -49,6 +49,5 @@ class TelekomConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             vol.Optional("district", default=values.get("district", "")): cv.string,
             vol.Required("interval", default=values.get("interval", DEFAULT_INTERVAL)): vol.All(
                 vol.Coerce(int), vol.Range(min=6, max=168)),
-            vol.Required("bandwidth_unit", default=values.get("bandwidth_unit", "raw")): vol.In(["raw", "kbit/s", "Mbit/s"]),
         })
         return self.async_show_form(step_id="user", data_schema=schema, errors=errors)

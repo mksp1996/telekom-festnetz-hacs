@@ -1,12 +1,14 @@
 {
   "domain": "telekom_festnetz",
   "name": "Telekom Festnetz",
-  "codeowners": ["@mksp1996"],
+  "codeowners": [
+    "@mksp1996"
+  ],
   "config_flow": true,
   "documentation": "https://github.com/mksp1996/telekom-festnetz-hacs",
   "integration_type": "service",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/mksp1996/telekom-festnetz-hacs/issues",
   "requirements": [],
-  "version": "0.1.0"
+  "version": "0.2.0"
 }
