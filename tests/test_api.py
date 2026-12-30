@@ -159,6 +159,75 @@ class TestAvailability(unittest.TestCase):
         self.assertEqual(result.preferred_technology, "fixed_line")
         self.assertEqual(result.preferred_mbps("downstream"), 50)
 
+
+    def test_tmap_exact_kls_projection(self):
+        payload = {"features": [
+            {"properties": {"id": "456"}, "geometry": {"type": "Point", "coordinates": [8, 50]}},
+            {"properties": {"id": "123"}, "geometry": {"type": "Point", "coordinates": [7, 51]}},
+        ]}
+        x, y = api._tmap_coordinates(payload, "123")
+        self.assertAlmostEqual(x, 779236.43555, places=2)
+        self.assertAlmostEqual(y, 6621293.72274, places=2)
+        self.assertIsNone(api._tmap_coordinates(payload, "999"))
+        self.assertIsNone(api._kls_identifier(True))
+
+    def test_tmap_maximum_available_fiber_and_no_mobile_mix(self):
+        products = {"products": [
+            {"type": "AVAILABLE_FIBER", "displayStatus": "AVAILABLE", "hybrid": False,
+             "speed": {"download": {"fixedline": 1000000}, "upload": {"fixedline": 500000}}},
+            {"type": "AVAILABLE_FIBER", "displayStatus": "AVAILABLE", "hybrid": False,
+             "speed": {"download": {"fixedline": 2000000}, "upload": {"fixedline": 1000000}}},
+            {"type": "AVAILABLE_FIBER", "displayStatus": "PLANNED",
+             "speed": {"download": {"fixedline": 5000000}, "upload": {"fixedline": 5000000}}},
+            {"type": "AVAILABLE_FIBER", "displayStatus": "AVAILABLE", "hybrid": True,
+             "speed": {"download": {"fixedline": 5000000}, "upload": {"fixedline": 5000000}}},
+        ]}
+        self.assertEqual(api._tmap_fiber_rates(products), (2000000, 1000000))
+        ace = api.parse_availability({
+            "maxDownstream": 250000, "maxUpstream": 40000,
+            "empfehlungen": {"empfehlung": [{"quelle": "tmagic", "maxDownloadKabel": 1000000,
+                                             "maxUploadKabel": 500000}]},
+        })
+        result = api._merge_tmap(ace, api._tmap_fiber_rates(products))
+        self.assertEqual(result.preferred_mbps("downstream"), 2000)
+        self.assertEqual(result.preferred_mbps("upstream"), 1000)
+        self.assertEqual(result.fiber_source, "tmap")
+        self.assertEqual(result.tmap_status, "ok")
+
+    def test_tmap_does_not_infer_fiber_from_maxspeed_or_unavailable_offer(self):
+        no_offer = {"maxSpeed": {"available": 2000000}, "products": [
+            {"type": "AVAILABLE_FIBER", "displayStatus": "UNAVAILABLE",
+             "speed": {"download": {"fixedline": 2000000}, "upload": {"fixedline": 1000000}}}
+        ]}
+        self.assertIsNone(api._tmap_fiber_rates(no_offer))
+        data = api.parse_availability({"maxDownstream": 100000, "maxUpstream": 20000})
+        self.assertEqual(api._merge_tmap(data, None).preferred_mbps("downstream"), 100)
+
+    def test_tmap_2g_missing_upload_no_cross_tariff_mix(self):
+        ace = api.parse_availability({
+            "maxDownstream": 250000, "maxUpstream": 40000,
+            "empfehlungen": {"empfehlung": [{"quelle": "tmagic", "maxDownloadKabel": 1000000,
+                                             "maxUploadKabel": 500000}]},
+        })
+        result = api._merge_tmap(ace, (2000000, None))
+        self.assertEqual(result.preferred_mbps("downstream"), 2000)
+        self.assertIsNone(result.preferred_mbps("upstream"))
+
+    def test_tmap_lower_speed_does_not_replace_ace(self):
+        ace = api.parse_availability({"maxDownstream": 0, "maxUpstream": 0,
+            "empfehlungen": {"empfehlung": [{"quelle": "tmagic", "maxDownloadKabel": 2000000,
+                                             "maxUploadKabel": 1000000}]}})
+        result = api._merge_tmap(ace, (1000000, 500000))
+        self.assertEqual(result.preferred_mbps("downstream"), 2000)
+        self.assertEqual(result.fiber_source, "ace")
+
+    def test_known_planned_phase(self):
+        result = api.parse_availability({"maxDownstream": 50000, "maxUpstream": 10000,
+            "tmagic": {"status": "planned"},
+            "empfehlungen": {"empfehlung": [{"quelle": "tmagic", "maxDownloadKabel": 1000000}]}})
+        self.assertEqual(result.fiber_status, "planning")
+        self.assertEqual(result.preferred_technology, "fixed_line")
+
 from unittest.mock import patch
 
 
@@ -220,6 +289,60 @@ class TestRequest(unittest.IsolatedAsyncioTestCase):
         session = Session(Response(200, "false"), Response(503))
         with patch.object(api.aiohttp, "ClientSession", return_value=session), self.assertRaisesRegex(api.TelekomError, "503"):
             await api.async_check(self.ADDRESS)
+
+
+class MultiSession(Session):
+    def __init__(self, search_response, products_response):
+        super().__init__(Response(200, "false"), Response(200, {
+            "klsid": 123, "maxDownstream": 250000, "maxUpstream": 40000,
+            "empfehlungen": {"empfehlung": [{"quelle": "tmagic", "maxDownloadKabel": 1000000,
+                                             "maxUploadKabel": 500000}]},
+        }))
+        self.search_response = search_response
+        self.products_response = products_response
+        self.product_params = None
+
+    def get(self, url, **kwargs):
+        if url.endswith("search/"):
+            return self.search_response
+        if url.endswith("hpac/"):
+            self.product_params = kwargs["params"]
+            return self.products_response
+        return super().get(url, **kwargs)
+
+
+class TestFullTmapRequest(unittest.IsolatedAsyncioTestCase):
+    ADDRESS = api.Address("01234", "Testort", "Teststraße", "1")
+    SEARCH = {"features": [{"properties": {"id": "123"},
+                            "geometry": {"type": "Point", "coordinates": [7, 51]}}]}
+    PRODUCTS = {"products": [{"type": "AVAILABLE_FIBER", "displayStatus": "AVAILABLE",
+                               "speed": {"download": {"fixedline": 2000000},
+                                         "upload": {"fixedline": 1000000}}}]}
+
+    async def test_complete_2g_lookup(self):
+        session = MultiSession(Response(200, self.SEARCH), Response(200, self.PRODUCTS))
+        with patch.object(api.aiohttp, "ClientSession", return_value=session):
+            result = await api.async_check(self.ADDRESS)
+        self.assertEqual(result.preferred_mbps("downstream"), 2000)
+        self.assertEqual(result.preferred_mbps("upstream"), 1000)
+        self.assertEqual(session.product_params["klsId"], "123")
+
+    async def test_different_address_never_used(self):
+        session = MultiSession(Response(200, {"features": [{"properties": {"id": "999"},
+                               "geometry": {"type": "Point", "coordinates": [7, 51]}}]}),
+                               Response(200, self.PRODUCTS))
+        with patch.object(api.aiohttp, "ClientSession", return_value=session):
+            result = await api.async_check(self.ADDRESS)
+        self.assertEqual(result.preferred_mbps("downstream"), 1000)
+        self.assertEqual(result.tmap_status, "no_exact_address")
+        self.assertIsNone(session.product_params)
+
+    async def test_tmap_http_error_retains_ace(self):
+        session = MultiSession(Response(200, self.SEARCH), Response(503))
+        with patch.object(api.aiohttp, "ClientSession", return_value=session):
+            result = await api.async_check(self.ADDRESS)
+        self.assertEqual(result.preferred_mbps("downstream"), 1000)
+        self.assertEqual(result.tmap_status, "products_http_503")
 
 
 if __name__ == "__main__":

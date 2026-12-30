@@ -33,6 +33,14 @@ class Bandwidth(TelekomEntity, SensorEntity):
     def native_value(self):
         return self.coordinator.data.preferred_mbps(self.key)
 
+    @property
+    def extra_state_attributes(self):
+        data = self.coordinator.data
+        return {
+            "source": "Telekom T-Map" if data.preferred_technology == "fiber" and data.fiber_source == "tmap" else "Telekom ACE",
+            "tmap_check": data.tmap_status,
+        }
+
 
 class Technology(TelekomEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.ENUM

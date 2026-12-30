@@ -1,5 +1,5 @@
 """Small asynchronous client for Telekom's undocumented availability endpoint."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timezone
 import math
 import re
@@ -8,6 +8,8 @@ import aiohttp
 
 BASE = "https://ebs01.telekom.de/acproxy/"
 TIMEOUT = aiohttp.ClientTimeout(total=30)
+TMAP_BASE = "https://t-map.telekom.de/tmap2/coverage_checker/"
+TMAP_TIMEOUT = aiohttp.ClientTimeout(total=15)
 
 
 class TelekomError(Exception):
@@ -46,6 +48,9 @@ class Availability:
     fiber_build_start: date | None = None
     fiber_build_end: date | None = None
     homes_passed_downstream: float | None = None
+    fiber_source: str = "ace"
+    tmap_status: str = "not_checked"
+    tmap_fiber_available: bool = False
 
     def mbps(self, key: str) -> float | None:
         """Convert the backend's kbit/s bandwidth to Mbit/s."""
@@ -56,8 +61,10 @@ class Availability:
     def preferred_technology(self) -> str:
         """Prefer an explicitly reported FTTH offer over general bandwidth."""
         # A purely announced rollout is not yet a substitute for DSL.
-        if self.fiber_offered is True and self.fiber_status not in (
-            "planning", "not_planned", "vvm_ongoing",
+        if self.fiber_offered is True and (
+            self.tmap_fiber_available or self.fiber_status not in (
+                "planning", "not_planned", "vvm_ongoing",
+            )
         ):
             return "fiber"
         if self.downstream > 0:
@@ -87,6 +94,7 @@ def _number(value):
 # Known rollout phases; other values are deliberately left unknown.
 FIBER_STATES = {
     "planning": "planning",
+    "planned": "planning",
     "notplanned": "not_planned",
     "vvmongoing": "vvm_ongoing",
     "homespassed": "homes_passed",
@@ -180,6 +188,112 @@ def parse_availability(payload):
     )
 
 
+def _kls_identifier(value):
+    """Match the exact provider address ID; never use a nearby result."""
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        return None
+    text = str(value).strip()
+    return text if re.fullmatch(r"[1-9][0-9]{0,20}", text) else None
+
+
+def _tmap_coordinates(payload, kls_id):
+    """Find the exact same KLS address and project its WGS84 point to EPSG:3857."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("features"), list):
+        return None
+    for feature in payload["features"]:
+        if not isinstance(feature, dict):
+            continue
+        props = feature.get("properties")
+        geometry = feature.get("geometry")
+        if not isinstance(props, dict) or _kls_identifier(props.get("id")) != kls_id:
+            continue
+        if not isinstance(geometry, dict) or geometry.get("type") != "Point":
+            continue
+        coords = geometry.get("coordinates")
+        if not isinstance(coords, list) or len(coords) != 2:
+            continue
+        lon, lat = coords
+        if (isinstance(lon, bool) or isinstance(lat, bool)
+            or not isinstance(lon, (int, float)) or not isinstance(lat, (int, float))
+            or not (-180 <= lon <= 180 and -85.05112878 <= lat <= 85.05112878)):
+            continue
+        radius = 6378137.0
+        return (radius * math.radians(lon),
+                radius * math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)))
+    return None
+
+
+def _tmap_fiber_rates(payload):
+    """Select the fastest explicitly AVAILABLE_FIBER product, in kbit/s."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("products"), list):
+        return None
+    candidates = []
+    for product in payload["products"]:
+        if (not isinstance(product, dict)
+            or product.get("type") != "AVAILABLE_FIBER"
+            or product.get("displayStatus") != "AVAILABLE"
+            or product.get("hybrid") is True):
+            continue
+        speed = product.get("speed")
+        if not isinstance(speed, dict):
+            continue
+        down = speed.get("download")
+        up = speed.get("upload")
+        download = _optional_number(down.get("fixedline")) if isinstance(down, dict) else None
+        upload = _optional_number(up.get("fixedline")) if isinstance(up, dict) else None
+        if download is not None and download > 0:
+            candidates.append((download, upload if upload is not None and upload > 0 else None))
+    return max(candidates, key=lambda pair: (pair[0], pair[1] or -1), default=None)
+
+
+def _merge_tmap(availability, rates):
+    """An explicit T-Map fiber offer can supplement the legacy availability."""
+    if rates is None:
+        return replace(availability, tmap_status="no_available_fiber")
+    download, upload = rates
+    # Keep both directions from the same source when switching to a faster tariff.
+    # A missing upload must not acquire an unrelated slower tariff's upload speed.
+    old = (availability.fiber_downstream or -1, availability.fiber_upstream or -1)
+    new = (download, upload or -1)
+    if new >= old:
+        return replace(availability, fiber_offered=True, fiber_downstream=download,
+                       fiber_upstream=upload, fiber_source="tmap", tmap_status="ok",
+                       tmap_fiber_available=True)
+    return replace(availability, fiber_offered=True, tmap_status="ok",
+                   tmap_fiber_available=True)
+
+
+async def _async_enrich_tmap(session, address, kls_id, availability):
+    """Supplement ACE with the public T-Map address and tariff lookup."""
+    if kls_id is None:
+        return replace(availability, tmap_status="no_kls_id")
+    try:
+        # The input address is sent only to another public Telekom service.
+        # The ACE KLS ID must match exactly; no approximate geocoding fallback.
+        query = f"{address.street} {address.house_number}{address.house_number_suffix}, {address.postcode} {address.city}"
+        if address.district:
+            query += f" {address.district}"
+        async with session.get(TMAP_BASE + "search/", params={"type": "address", "q": query},
+                               timeout=TMAP_TIMEOUT, allow_redirects=False) as response:
+            if response.status != 200:
+                return replace(availability, tmap_status=f"search_http_{response.status}")
+            coordinates = _tmap_coordinates(await response.json(content_type=None), kls_id)
+        if coordinates is None:
+            return replace(availability, tmap_status="no_exact_address")
+        x, y = coordinates
+        async with session.get(TMAP_BASE + "hpac/", params={"klsId": kls_id, "x": x, "y": y},
+                               timeout=TMAP_TIMEOUT, allow_redirects=False) as response:
+            if response.status != 200:
+                return replace(availability, tmap_status=f"products_http_{response.status}")
+            payload = await response.json(content_type=None)
+        if not isinstance(payload, dict) or not isinstance(payload.get("products"), list):
+            return replace(availability, tmap_status="invalid_products_response")
+        return _merge_tmap(availability, _tmap_fiber_rates(payload))
+    except (aiohttp.ClientError, TimeoutError, ValueError, UnicodeError):
+        # The supplementary check must not break existing DSL/fiber readings.
+        return replace(availability, tmap_status="request_failed")
+
+
 async def async_check(address: Address) -> Availability:
     """Perform one session and one read-only availability query."""
     fields = {
@@ -206,7 +320,7 @@ async def async_check(address: Address) -> Availability:
     try:
         async with aiohttp.ClientSession(timeout=TIMEOUT, headers={
             "Accept": "application/json",
-            "User-Agent": "HomeAssistant-TelekomFestnetz/0.4",
+            "User-Agent": "HomeAssistant-TelekomFestnetz/0.5",
         }) as session:
             async with session.get(BASE + "usesCaptcha.do", params={
                 "source": "verfuegbarkeit"
@@ -221,6 +335,7 @@ async def async_check(address: Address) -> Availability:
                 if response.status != 200:
                     raise TelekomError(f"Availability HTTP {response.status}")
                 payload = await response.json(content_type=None)
+            availability = parse_availability(payload)
+            return await _async_enrich_tmap(session, address, _kls_identifier(payload.get("klsid")), availability)
     except (aiohttp.ClientError, TimeoutError, ValueError, UnicodeError) as err:
         raise TelekomError(f"Request failed ({type(err).__name__})") from None
-    return parse_availability(payload)

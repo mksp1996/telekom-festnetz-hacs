@@ -1,6 +1,6 @@
 # Telekom Festnetz für Home Assistant (HACS)
 
-**Beta 0.4.0 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
+**Beta 0.5.0 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
 
 Überwacht die vom Telekom-Backend gemeldete maximale Festnetz-Bandbreite, Glasfaser-Angebote und den Ausbaustatus. Kein Router, kein MeinMagenta-Login, keine Bestellung.
 
@@ -18,6 +18,12 @@
 Die Einrichtung prüft die Verbindung, bevor die Adresse gespeichert wird. Bei HTTP 503 oder unbekannter Antwort bitte später erneut versuchen. Mehrere verschiedene Adressen sind möglich.
 
 Manuelle Installation: den Ordner `custom_components/telekom_festnetz` nach `config/custom_components/` kopieren und Home Assistant neu starten.
+
+## Version 0.5.0 – Glasfaser 2.000
+
+Die ältere ACE-Verfügbarkeitsabfrage kann für einen Standort nur den 1.000-Mbit/s-Tarif melden, obwohl der neuere Tarif Glasfaser 2.000 angeboten wird. Deshalb ergänzt die Integration die Abfrage mit der öffentlichen [Telekom T-Map](https://t-map.telekom.de/tmap2/coverage_checker/). Über die übereinstimmende KLS-Adress-ID wird ausschließlich die exakte Adresse geprüft. Explizit als verfügbar gemeldete Glasfaser-Produkte werden ausgewertet; es wird kein Tarif aus einer allgemeinen Geschwindigkeitsangabe oder einem benachbarten Gebäude abgeleitet.
+
+Im Live-Test meldete ACE 1.000/500 Mbit/s, die T-Map für dieselbe Adresse 2.000/1.000 Mbit/s. Die Hauptsensoren zeigen den schnelleren gemeldeten Glasfaser-Tarif. In ihren Attributen zeigen `source` und `tmap_check` die Quelle und den Status der Zusatzprüfung. Bei einem Fehler in der T-Map bleibt die ACE-Abfrage funktionsfähig. Ein Angebot kann einen zukünftigen Aktivierungszeitpunkt haben; die Ergebnisse sind keine Bestellgarantie.
 
 ## Update von 0.1.0
 
@@ -69,7 +75,7 @@ Entitäts-ID in Home Assistant prüfen und anpassen.
 
 ## Datenquelle und Datenschutz
 
-Adresse wird ausschließlich an die Telekom-Webschnittstelle gesendet, nicht an GitHub. Adresse und Einstellungen sind in der lokalen Home-Assistant-Konfiguration gespeichert. Der Client fragt vor der Abfrage den CAPTCHA-Status ab und stoppt, wenn eine interaktive Prüfung verlangt wird. Es werden keine Schutzmaßnahmen umgangen und keine Bestellungen ausgelöst.
+Adresse wird ausschließlich an die beiden Telekom-Webschnittstellen (ACE und T-Map) gesendet, nicht an GitHub. Bei der T-Map-Zusatzabfrage werden die KLS-Adress-ID und die von Telekom selbst ermittelten Kartenkoordinaten verwendet; weder KLS-ID noch Koordinaten werden in Sensoren oder Logs veröffentlicht. Adresse und Einstellungen sind in der lokalen Home-Assistant-Konfiguration gespeichert. Der Client fragt vor der Abfrage den CAPTCHA-Status ab und stoppt, wenn eine interaktive Prüfung verlangt wird. Es werden keine Schutzmaßnahmen umgangen und keine Bestellungen ausgelöst.
 
 Schnittstellenreferenz: öffentlich einsehbarer [DSL-Monitoring-Client](https://github.com/aaronk6/dsl-monitoring/blob/main/telekom-verfuegbarkeit) (Feldnamen und Endpunkte; eigener Integrationscode). Offizielle [Telekom-Verfügbarkeitsprüfung](https://www.telekom.de/hilfe/internet-telefonie/internet/bandbreite-pruefen).
 
@@ -77,4 +83,4 @@ Nicht mit der Telekom verbunden. Für verbindliche Aussagen bitte den offizielle
 
 ## Tests
 
-`python -m unittest discover -s tests -v` (benötigt aiohttp). Tests prüfen den Client, Umrechnung und Parser anhand synthetischer Antworten. Ein erfolgreicher Live-Backend-Test bestätigte exemplarisch die Datenstruktur. Ein laufendes Home Assistant wird in diesen Tests nicht gestartet.
+`python -m unittest discover -s tests -v` (benötigt aiohttp). Tests prüfen den Client, Umrechnung und Parser anhand synthetischer Antworten. Ein erfolgreicher Live-Backend-Test bestätigte auch die neuen 2-Gbit/s-Tarifdaten der T-Map. Ein laufendes Home Assistant wird in diesen Tests nicht gestartet.
