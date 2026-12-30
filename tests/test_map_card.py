@@ -19,12 +19,14 @@ class TestMapCard(unittest.IsolatedAsyncioTestCase):
         frontend = Mock()
         static_path = Mock(return_value="static")
         await card.async_setup_map_card(hass, frontend, static_path)
-        static_path.assert_called_once_with(card.CARD_PATH, str(card.CARD_FILE), False)
+        static_path.assert_called_once_with(card.STATIC_PATH, str(card.STATIC_DIR), False)
         hass.http.async_register_static_paths.assert_awaited_once_with(["static"])
         frontend.add_extra_js_url.assert_called_once_with(hass, card.CARD_RESOURCE)
         frontend.async_register_built_in_panel.assert_not_called()
         self.assertTrue(card.CARD_FILE.is_file())
-        self.assertTrue(card.CARD_RESOURCE.endswith("?v=0.7.0"))
+        self.assertTrue((card.STATIC_DIR / "vendor/leaflet.js").is_file())
+        self.assertTrue((card.STATIC_DIR / "vendor/LEAFLET-LICENSE.txt").is_file())
+        self.assertTrue(card.CARD_RESOURCE.endswith("?v=0.8.0"))
 
 
 if __name__ == "__main__":

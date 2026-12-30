@@ -8,10 +8,11 @@ const source = readFileSync(new URL("../custom_components/telekom_festnetz/www/a
 function loadCard() {
   const elements = new Map();
   class Element {
-    constructor() { this.style = {}; this.listeners = {}; }
+    constructor() { this.style = {}; this.listeners = {}; this.checked = true; }
     attachShadow() {
       const nodes = new Map();
       this.shadowRoot = {
+        querySelectorAll() { return []; },
         querySelector(selector) {
           if (!nodes.has(selector)) nodes.set(selector, new Element());
           return nodes.get(selector);
@@ -27,9 +28,10 @@ function loadCard() {
     customElements: { get: key => elements.get(key), define: (key, value) => elements.set(key, value) },
     window: {},
     document: { createElement: key => new (elements.get(key))() },
+    ResizeObserver: class { observe() {} disconnect() {} },
     CustomEvent: class { constructor(type, options) { Object.assign(this, { type }, options); } },
   };
-  vm.runInNewContext(source, context);
+  vm.runInNewContext(source + "\nthis.testLayers = coverageLayers; this.testCoordinates = coordinateQuery;", context);
   return { context, elements };
 }
 
@@ -42,25 +44,22 @@ test("card picker registers a single optional card with working defaults", () =>
   const card = new Card();
   card.setConfig(Card.getStubConfig());
   assert.equal(card._heading.textContent, "Telekom Verfügbarkeit");
-  assert.equal(card._frame.style.height, "520px");
-  const url = new URL(card._frame.src);
-  assert.equal(url.origin, "https://t-map.telekom.de");
-  assert.deepEqual(Object.fromEntries(url.searchParams), {
-    initLayerGroup: "fixedline", initLayerIds: "glasfaser,copper", lang: "de",
-  });
-  assert.equal(card.shadowRoot.querySelector("a").href, card._frame.src);
+  assert.equal(card._mapNode.style.height, "520px");
+  assert.ok(!card.shadowRoot.innerHTML.includes("<iframe"));
+  assert.ok(card.shadowRoot.innerHTML.includes("Glasfaser"));
+  assert.ok(card.shadowRoot.innerHTML.includes("Ausbau geplant"));
   assert.equal(card.getGridOptions().columns, 12);
 });
 
-test("configuration changes preserve iframe and safely set title as text", () => {
+test("configuration changes preserve map and safely set title as text", () => {
   const { elements } = loadCard();
   const card = new (elements.get("telekom-availability-card"))();
   card.setConfig({});
-  const frame = card._frame;
+  const map = card._mapNode;
   card.setConfig({ title: "<example>", height: 720 });
-  assert.equal(card._frame, frame);
+  assert.equal(card._mapNode, map);
   assert.equal(card._heading.textContent, "<example>");
-  assert.equal(frame.style.height, "720px");
+  assert.equal(map.style.height, "720px");
   assert.throws(() => card.setConfig({ height: 0 }), /280/);
 });
 
@@ -77,4 +76,48 @@ test("visual editor emits config changes with type retained", () => {
   assert.equal(editor.event.detail.config.type, "custom:telekom-availability-card");
   assert.equal(editor.event.detail.config.title, "Glasfaser");
   assert.equal(editor.event.detail.config.height, 600);
+});
+
+test("coverage layers use real WMS identifiers with fiber above DSL", () => {
+  const { context } = loadCard();
+  assert.equal(context.testLayers(true, true), "public:coverage_fixedline_dsl,public:coverage_fixedline_fiber");
+  assert.equal(context.testLayers(true, false), "public:coverage_fixedline_fiber");
+  assert.equal(context.testLayers(false, true), "public:coverage_fixedline_dsl");
+  assert.equal(context.testLayers(false, false), "");
+  const point = context.testCoordinates("50.70804, 7.12817");
+  assert.equal(point.lat, 50.70804);
+  assert.equal(point.lon, 7.12817);
+  assert.equal(context.testCoordinates("91, 20"), null);
+});
+
+test("native map initialization and toggles manage actual WMS layer", async () => {
+  const { context, elements } = loadCard();
+  const map = {
+    layers: new Set(), attributionControl: { setPrefix() {} }, fitBounds() {},
+    hasLayer(layer) { return this.layers.has(layer); },
+    remove() { this.removed = true; },
+  };
+  function tile(url, options) {
+    return { url, options, on() {}, addTo(map) { this.map = map; map.layers.add(this); return this; },
+      remove() { this.map?.layers.delete(this); }, setParams(p) { this.options = { ...this.options, ...p }; } };
+  }
+  tile.wms = tile;
+  context.mockL = { map: () => map, tileLayer: tile };
+  vm.runInNewContext("leafletPromise = Promise.resolve(mockL)", context);
+  const card = new (elements.get("telekom-availability-card"))();
+  card.setConfig({});
+  card.isConnected = true;
+  await card._start();
+  assert.equal(card._map, map);
+  assert.equal(card._coverage.url, "https://t-map.telekom.de/tmap2/geoserver/public/tmap/public/wms");
+  assert.equal(card._coverage.options.transparent, true);
+  assert.equal(map.layers.size, 2);
+  card._dsl.checked = false;
+  card._updateCoverage();
+  assert.equal(card._coverage.options.layers, "public:coverage_fixedline_fiber");
+  card._fiber.checked = false;
+  card._updateCoverage();
+  assert.equal(map.layers.size, 1);
+  card.disconnectedCallback();
+  assert.equal(map.removed, true);
 });

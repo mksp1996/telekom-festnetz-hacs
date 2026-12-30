@@ -1,14 +1,16 @@
 """Publish the optional dashboard card as a frontend module."""
 from pathlib import Path
 
-CARD_PATH = "/telekom-festnetz/availability-card.js"
-CARD_RESOURCE = f"{CARD_PATH}?v=0.7.0"
-CARD_FILE = Path(__file__).parent / "www" / "availability-card.js"
+STATIC_PATH = "/telekom-festnetz"
+CARD_PATH = f"{STATIC_PATH}/availability-card.js"
+CARD_RESOURCE = f"{CARD_PATH}?v=0.8.0"
+STATIC_DIR = Path(__file__).parent / "www"
+CARD_FILE = STATIC_DIR / "availability-card.js"
 
 
 async def async_setup_map_card(hass, frontend, static_path_config) -> None:
-    """Register a resource once at integration setup, not a panel or dashboard."""
+    """Register local assets once, not a panel or dashboard."""
     await hass.http.async_register_static_paths([
-        static_path_config(CARD_PATH, str(CARD_FILE), False)
+        static_path_config(STATIC_PATH, str(STATIC_DIR), False)
     ])
     frontend.add_extra_js_url(hass, CARD_RESOURCE)

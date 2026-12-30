@@ -3,7 +3,7 @@ from datetime import timedelta
 import logging
 from time import monotonic
 
-from homeassistant.components import frontend
+from homeassistant.components import frontend, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
@@ -14,6 +14,7 @@ from .api import Address, Availability, TelekomError, async_check
 from .const import DOMAIN, PLATFORMS, DEFAULT_INTERVAL
 from .migration import remove_obsolete_entities
 from .map_card import async_setup_map_card
+from .map_ws import websocket_map_search
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -43,6 +44,7 @@ class TelekomCoordinator(DataUpdateCoordinator[Availability]):
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Expose the optional card without altering dashboards or the sidebar."""
     await async_setup_map_card(hass, frontend, StaticPathConfig)
+    websocket_api.async_register_command(hass, websocket_map_search)
     return True
 
 

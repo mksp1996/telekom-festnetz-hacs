@@ -1,6 +1,6 @@
 # Telekom Festnetz für Home Assistant (HACS)
 
-**Beta 0.7.0 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
+**Beta 0.8.0 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
 
 Überwacht die vom Telekom-Backend gemeldete maximale Festnetz-Bandbreite, Glasfaser-Angebote und den Ausbaustatus. Kein Router, kein MeinMagenta-Login, keine Bestellung.
 
@@ -19,7 +19,7 @@ Die Einrichtung prüft die Verbindung, bevor die Adresse gespeichert wird. Bei H
 
 Manuelle Installation: den Ordner `custom_components/telekom_festnetz` nach `config/custom_components/` kopieren und Home Assistant neu starten.
 
-## Version 0.7.0 – Optionale Verfügbarkeitskarte
+## Version 0.8.0 – Eigene kompakte Verfügbarkeitskarte
 
 Der automatische Seitenleisten-Eintrag aus Version 0.6.0 entfällt nach dem Neustart. Die Integration stellt stattdessen eine benutzerdefinierte Dashboard-Karte bereit. Es wird keine Karte automatisch hinzugefügt und kein bestehendes Dashboard verändert.
 
@@ -38,9 +38,9 @@ height: 520
 
 Der Titel und die Kartenhöhe in Pixeln (280–1200) sind optional. Die Integration lädt die Karten-Ressource automatisch; kein zweites HACS-Repository nötig. Falls die Karte nicht im Auswahlmenü erscheint, den Browser vollständig neu laden.
 
-Die offizielle interaktive Telekom T-Map zeigt die Festnetz-Layer Glasfaser und DSL, darunter Glasfaser bis 2.000/1.000 Mbit/s, geplanter Ausbau und VDSL/DSL (abhängig von der aktuellen Telekom-Legende). Adresssuche, Zoom und Layer-Auswahl finden direkt in der Karte statt. Über „Karte öffnen“ kann die Karte auch separat im Browser geöffnet werden, falls die Einbettung nicht funktioniert.
+Die Karte verwendet eine eigene, direkt in Home Assistant gerenderte Leaflet-Oberfläche statt eines iframe. Sie lädt die echten öffentlichen Telekom-WMS-Layer für Glasfaser und DSL, darunter Glasfaser bis 2.000/1.000 Mbit/s, geplanter Ausbau und VDSL/DSL. Schalter, kompakte Legende, Zoom, Deutschland-Ansicht und Adresssuche sind direkt in die Karte integriert. Es gibt keine Mobilfunk-/Hotspot-Menüs. Bereits vorhandene Karten behalten ihre Konfiguration; Browser nach dem Update neu laden. Leaflet 1.9.4 (BSD-2-Clause, Lizenz im vendorten Ordner) wird lokal mitgeliefert.
 
-Beim Anzeigen der Karte verbindet sich der Browser direkt mit der Telekom; die in Home Assistant hinterlegte Prüfadresse wird nicht automatisch übertragen. Die Flächendaten ersetzen nicht die adressgenaue Prüfung der Sensoren oder die verbindliche Bestellprüfung. Eine Adresssuche wird direkt an die Telekom gesendet.
+Beim Anzeigen der Karte verbindet sich der Browser direkt mit der Telekom; die in Home Assistant hinterlegte Prüfadresse wird nicht automatisch übertragen. Die Flächendaten ersetzen nicht die adressgenaue Prüfung der Sensoren oder die verbindliche Bestellprüfung. Die manuell eingegebene Adresse wird über einen authentifizierten Home-Assistant-Websocket-Befehl ausschließlich an die öffentliche Telekom-Adresssuche weitergegeben; die Kartenkacheln werden direkt vom Browser geladen. Bei fehlgeschlagenen Kacheln darf nicht auf fehlende Verfügbarkeit geschlossen werden.
 
 ## Version 0.5.0 – Glasfaser 2.000
 
