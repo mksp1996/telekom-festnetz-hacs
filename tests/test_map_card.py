@@ -1,0 +1,31 @@
+"""Validate the optional frontend resource registration without Home Assistant."""
+import importlib.util
+from pathlib import Path
+from types import SimpleNamespace
+import unittest
+from unittest.mock import AsyncMock, Mock
+
+spec = importlib.util.spec_from_file_location(
+    "telekom_map_card",
+    Path(__file__).parents[1] / "custom_components/telekom_festnetz/map_card.py",
+)
+card = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(card)
+
+
+class TestMapCard(unittest.IsolatedAsyncioTestCase):
+    async def test_only_registers_local_resource(self):
+        hass = SimpleNamespace(http=SimpleNamespace(async_register_static_paths=AsyncMock()))
+        frontend = Mock()
+        static_path = Mock(return_value="static")
+        await card.async_setup_map_card(hass, frontend, static_path)
+        static_path.assert_called_once_with(card.CARD_PATH, str(card.CARD_FILE), False)
+        hass.http.async_register_static_paths.assert_awaited_once_with(["static"])
+        frontend.add_extra_js_url.assert_called_once_with(hass, card.CARD_RESOURCE)
+        frontend.async_register_built_in_panel.assert_not_called()
+        self.assertTrue(card.CARD_FILE.is_file())
+        self.assertTrue(card.CARD_RESOURCE.endswith("?v=0.7.0"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,6 +1,6 @@
 # Telekom Festnetz für Home Assistant (HACS)
 
-**Beta 0.6.0 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
+**Beta 0.7.0 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
 
 Überwacht die vom Telekom-Backend gemeldete maximale Festnetz-Bandbreite, Glasfaser-Angebote und den Ausbaustatus. Kein Router, kein MeinMagenta-Login, keine Bestellung.
 
@@ -19,28 +19,28 @@ Die Einrichtung prüft die Verbindung, bevor die Adresse gespeichert wird. Bei H
 
 Manuelle Installation: den Ordner `custom_components/telekom_festnetz` nach `config/custom_components/` kopieren und Home Assistant neu starten.
 
-## Version 0.6.0 – Interaktive Verfügbarkeitskarte
+## Version 0.7.0 – Optionale Verfügbarkeitskarte
 
-Nach dem Update und Neustart erscheint **Telekom Verfügbarkeit** automatisch in der Home-Assistant-Seitenleiste. Die offizielle interaktive Telekom T-Map wird in einer eigenen Ansicht eingebettet, mit den Festnetz-Layern **Glasfaser** und **DSL** bereits ausgewählt.
+Der automatische Seitenleisten-Eintrag aus Version 0.6.0 entfällt nach dem Neustart. Die Integration stellt stattdessen eine benutzerdefinierte Dashboard-Karte bereit. Es wird keine Karte automatisch hinzugefügt und kein bestehendes Dashboard verändert.
 
-- Deutschlandweite Karte mit Zoom und Adresssuche.
-- Glasfaser bis 2.000 bzw. 1.000 Mbit/s, geplanter Glasfaser-Ausbau sowie VDSL 250/100 und DSL 16 (abhängig von der aktuellen Telekom-Legende).
-- Ein- und ausblendbare Kartenlayer; keine zusätzlichen Sensoren oder HACS-Frontend-Installation.
-- Eine gemeinsame Kartenansicht für alle eingerichteten Adressen, unabhängig von den Sensoren.
+1. Integration über HACS aktualisieren und Home Assistant neu starten.
+2. Dashboard im Browser neu laden.
+3. Gewünschtes Dashboard öffnen → Bearbeiten → Karte hinzufügen → **Telekom Verfügbarkeit** (unter benutzerdefinierten Karten) auswählen.
+4. Titel und Kartenhöhe nach Wunsch einstellen und speichern.
 
-Die Karte zeigt die von Telekom veröffentlichten Flächendaten. Sie ersetzt nicht die adressgenaue Prüfung der Sensoren oder die verbindliche Bestellprüfung. Beim Öffnen der Karte verbindet sich der Browser direkt mit der Telekom; die in Home Assistant hinterlegte Prüfadresse wird nicht automatisch übertragen. Eine Adresssuche in der Karte wird direkt an die Telekom gesendet.
-
-### Karte im eigenen Dashboard (optional)
-
-Als zusätzliche Karte in einem bestehenden Dashboard: Bearbeiten → Karte hinzufügen → Webseite; alternativ diesen YAML-Code verwenden:
+Alternativ als manuelle Karte per YAML:
 
 ```yaml
-type: iframe
-url: https://t-map.telekom.de/tmap2/coverage_checker/?initLayerGroup=fixedline&initLayerIds=glasfaser%2Ccopper&lang=de
-aspect_ratio: "16:9"
+type: custom:telekom-availability-card
+title: Telekom Verfügbarkeit
+height: 520
 ```
 
-[Telekom-Karte direkt im Browser öffnen](https://t-map.telekom.de/tmap2/coverage_checker/?initLayerGroup=fixedline&initLayerIds=glasfaser%2Ccopper&lang=de), falls der Browser oder die Telekom die Einbettung nicht zulässt. Die Integration verändert keine bestehenden Dashboards.
+Der Titel und die Kartenhöhe in Pixeln (280–1200) sind optional. Die Integration lädt die Karten-Ressource automatisch; kein zweites HACS-Repository nötig. Falls die Karte nicht im Auswahlmenü erscheint, den Browser vollständig neu laden.
+
+Die offizielle interaktive Telekom T-Map zeigt die Festnetz-Layer Glasfaser und DSL, darunter Glasfaser bis 2.000/1.000 Mbit/s, geplanter Ausbau und VDSL/DSL (abhängig von der aktuellen Telekom-Legende). Adresssuche, Zoom und Layer-Auswahl finden direkt in der Karte statt. Über „Karte öffnen“ kann die Karte auch separat im Browser geöffnet werden, falls die Einbettung nicht funktioniert.
+
+Beim Anzeigen der Karte verbindet sich der Browser direkt mit der Telekom; die in Home Assistant hinterlegte Prüfadresse wird nicht automatisch übertragen. Die Flächendaten ersetzen nicht die adressgenaue Prüfung der Sensoren oder die verbindliche Bestellprüfung. Eine Adresssuche wird direkt an die Telekom gesendet.
 
 ## Version 0.5.0 – Glasfaser 2.000
 
