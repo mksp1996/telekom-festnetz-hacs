@@ -4,7 +4,23 @@
     "step": {
       "user": {
         "title": "Telekom landline availability",
-        "description": "The address is sent to Telekom for the check. Bandwidth is displayed in Mbit/s. The source is undocumented.",
+        "description": "Enter your postal code. Telekom is queried for matching cities in the next step.",
+        "data": {
+          "name": "Display name",
+          "postcode": "Postal code"
+        }
+      },
+      "location": {
+        "title": "Find city and street",
+        "description": "Postal code {postcode}: confirm or enter the city. Optionally enter the first letters of the street to narrow down suggestions.",
+        "data": {
+          "city": "City",
+          "street_prefix": "Beginning of street name (optional)"
+        }
+      },
+      "address": {
+        "title": "Confirm address",
+        "description": "Choose a suggested street or enter the full street name manually. Enter the house number. The full address will then be verified with Telekom.",
         "data": {
           "name": "Display name",
           "postcode": "Postal code",
@@ -20,7 +36,8 @@
     "error": {
       "invalid_address": "Enter a complete address and a five-digit German postal code.",
       "cannot_connect": "Telekom request failed or the response format is unknown. Please try again later.",
-      "captcha_required": "Telekom requires interactive verification or returned an unknown verification status."
+      "captcha_required": "Telekom requires interactive verification or returned an unknown verification status.",
+      "invalid_postcode": "Enter a five-digit German postal code."
     },
     "abort": {
       "already_configured": "This address is already configured."

@@ -4,7 +4,23 @@
     "step": {
       "user": {
         "title": "Telekom Festnetz-Verfügbarkeit",
-        "description": "Die Adresse wird für die Abfrage an die Telekom gesendet. Bandbreiten werden in Mbit/s angezeigt. Die Datenquelle ist nicht offiziell dokumentiert.",
+        "description": "Gib deine PLZ ein. Der Ort wird bei der Telekom gesucht und im nächsten Schritt vorgeschlagen.",
+        "data": {
+          "name": "Anzeigename",
+          "postcode": "PLZ"
+        }
+      },
+      "location": {
+        "title": "Ort und Straße suchen",
+        "description": "PLZ {postcode}: Ort bestätigen oder manuell eingeben. Gib optional die ersten Buchstaben der Straße ein, um gezielte Vorschläge zu erhalten.",
+        "data": {
+          "city": "Ort",
+          "street_prefix": "Straßenanfang (optional)"
+        }
+      },
+      "address": {
+        "title": "Adresse bestätigen",
+        "description": "Wähle die passende Straße aus oder gib sie vollständig selbst ein. Ergänze die Hausnummer. Die vollständige Adresse wird anschließend bei Telekom geprüft.",
         "data": {
           "name": "Anzeigename",
           "postcode": "PLZ",
@@ -20,7 +36,8 @@
     "error": {
       "invalid_address": "Bitte eine vollständige Adresse und fünfstellige PLZ eingeben.",
       "cannot_connect": "Die Telekom-Abfrage ist fehlgeschlagen oder das Antwortformat ist unbekannt. Bitte später erneut versuchen.",
-      "captcha_required": "Telekom verlangt eine interaktive Prüfung oder meldet einen unbekannten Prüfstatus."
+      "captcha_required": "Telekom verlangt eine interaktive Prüfung oder meldet einen unbekannten Prüfstatus.",
+      "invalid_postcode": "Bitte eine fünfstellige deutsche PLZ eingeben."
     },
     "abort": {
       "already_configured": "Diese Adresse ist bereits eingerichtet."

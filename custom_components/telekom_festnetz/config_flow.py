@@ -1,27 +1,118 @@
-"""UI config flow."""
+"""Guided setup with postal code, city and street suggestions."""
+import asyncio
 import hashlib
+import re
+
+import aiohttp
 import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import (
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+)
 
+from .address_lookup import Suggestions, async_lookup
 from .api import Address, CaptchaRequired, TelekomError, async_check
 from .const import DOMAIN, DEFAULT_INTERVAL
+
+
+def _choice(options):
+    """Offer search results, but allow a manually entered value."""
+    if not options:
+        return cv.string
+    return SelectSelector(SelectSelectorConfig(
+        options=list(options), mode=SelectSelectorMode.DROPDOWN, custom_value=True,
+    ))
+
+
+def _required(key, value):
+    return vol.Required(key, default=value) if value is not None else vol.Required(key)
 
 
 class TelekomConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 3
 
+    def __init__(self):
+        self._values = {}
+        self._cities = ()
+        self._streets = ()
+        self._street_prefix = ""
+
+    async def _lookup(self, postcode, city="", prefix=""):
+        try:
+            return await async_lookup(async_get_clientsession(self.hass), postcode, city, prefix)
+        except (aiohttp.ClientError, asyncio.TimeoutError, ValueError):
+            # Suggestions are optional; the ordinary address check still works.
+            return Suggestions()
+
     async def async_step_user(self, user_input=None):
         errors = {}
         values = user_input or {}
         if user_input is not None:
+            postcode = values["postcode"].strip()
+            if not re.fullmatch(r"[0-9]{5}", postcode):
+                errors["postcode"] = "invalid_postcode"
+            else:
+                self._values = {"name": values["name"].strip(), "postcode": postcode}
+                result = await self._lookup(postcode)
+                self._cities = result.cities
+                self._streets = ()
+                self._street_prefix = ""
+                # The provider may return only a subset for a shared PLZ.
+                # A single suggested city is prefilled but can always be corrected.
+                if len(result.cities) == 1:
+                    self._values["city"] = result.cities[0]
+                return await self.async_step_location()
+
+        return self.async_show_form(
+            step_id="user", errors=errors,
+            data_schema=vol.Schema({
+                vol.Required("name", default=values.get("name", "Telekom Festnetz")): cv.string,
+                vol.Required("postcode", default=values.get("postcode", "")): cv.string,
+            }),
+        )
+
+    async def async_step_location(self, user_input=None):
+        errors = {}
+        if user_input is not None:
+            city = user_input["city"].strip()
+            prefix = user_input.get("street_prefix", "").strip()
+            if not city:
+                errors["city"] = "invalid_address"
+            else:
+                self._values["city"] = city
+                self._street_prefix = prefix
+                result = await self._lookup(self._values["postcode"], city, prefix)
+                self._streets = result.streets
+                return await self.async_step_address()
+
+        city_value = (user_input or {}).get("city", self._values.get("city"))
+        if city_value is None and not self._cities:
+            city_value = ""
+        return self.async_show_form(
+            step_id="location", errors=errors,
+            description_placeholders={"postcode": self._values["postcode"]},
+            data_schema=vol.Schema({
+                _required("city", city_value): _choice(self._cities),
+                vol.Optional("street_prefix", default=(user_input or {}).get("street_prefix", "")): cv.string,
+            }),
+        )
+
+    async def async_step_address(self, user_input=None):
+        errors = {}
+        values = self._values.copy()
+        if user_input is not None:
             clean = {k: v.strip() if isinstance(v, str) else v for k, v in user_input.items()}
+            values.update(clean)
             try:
-                address = Address(**{k: clean[k] for k in (
+                address = Address(**{k: values[k] for k in (
                     "postcode", "city", "street", "house_number")},
-                    house_number_suffix=clean.get("house_number_suffix", ""),
-                    district=clean.get("district", ""))
+                    house_number_suffix=values.get("house_number_suffix", ""),
+                    district=values.get("district", ""))
             except ValueError:
                 errors["base"] = "invalid_address"
             else:
@@ -38,16 +129,33 @@ class TelekomConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     errors["base"] = "cannot_connect"
                 else:
                     return self.async_create_entry(
-                        title=clean["name"] or "Telekom Festnetz", data=clean)
+                        title=values["name"] or "Telekom Festnetz", data=values)
+
+        street = values.get("street")
+        if street is None:
+            exact = next((s for s in self._streets if s.casefold() == self._street_prefix.casefold()), None)
+            if exact:
+                street = exact
+            elif len(self._streets) == 1 and self._street_prefix:
+                street = self._streets[0]
+            elif not self._streets:
+                street = self._street_prefix
+        # The final form remains fully editable even if the lookup was incomplete.
+        # If a changed postal code/city fails verification, don't display stale suggestions.
+        street_options = self._streets if (
+            values["postcode"] == self._values["postcode"] and values["city"] == self._values["city"]
+        ) else ()
+        if not street_options and street is None:
+            street = ""
         schema = vol.Schema({
             vol.Required("name", default=values.get("name", "Telekom Festnetz")): cv.string,
-            vol.Required("postcode", default=values.get("postcode", "")): cv.string,
-            vol.Required("city", default=values.get("city", "")): cv.string,
-            vol.Required("street", default=values.get("street", "")): cv.string,
+            vol.Required("postcode", default=values["postcode"]): cv.string,
+            vol.Required("city", default=values["city"]): cv.string,
+            _required("street", street): _choice(street_options),
             vol.Required("house_number", default=values.get("house_number", "")): cv.string,
             vol.Optional("house_number_suffix", default=values.get("house_number_suffix", "")): cv.string,
             vol.Optional("district", default=values.get("district", "")): cv.string,
             vol.Required("interval", default=values.get("interval", DEFAULT_INTERVAL)): vol.All(
                 vol.Coerce(int), vol.Range(min=6, max=168)),
         })
-        return self.async_show_form(step_id="user", data_schema=schema, errors=errors)
+        return self.async_show_form(step_id="address", data_schema=schema, errors=errors)

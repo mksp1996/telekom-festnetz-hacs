@@ -1,6 +1,6 @@
 # Telekom Festnetz für Home Assistant (HACS)
 
-**Beta 0.8.1 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
+**Beta 0.9.0 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
 
 Überwacht die vom Telekom-Backend gemeldete maximale Festnetz-Bandbreite, Glasfaser-Angebote und den Ausbaustatus. Kein Router, kein MeinMagenta-Login, keine Bestellung.
 
@@ -12,12 +12,20 @@
 2. URL `https://github.com/mksp1996/telekom-festnetz-hacs` hinzufügen; Typ **Integration**.
 3. **Telekom Festnetz** herunterladen und Home Assistant neu starten.
 4. Einstellungen → Geräte & Dienste → Integration hinzufügen → **Telekom Festnetz**.
-5. Anzeigenamen, PLZ, Ort, Straße und Hausnummer eingeben, ggf. Ortsteil und Hausnummerzusatz ergänzen.
+5. Anzeigenamen und PLZ eingeben. Den vorgeschlagenen Ort bestätigen; optional die ersten Straßenbuchstaben eingeben. Straße auswählen oder vollständig eingeben, Hausnummer und ggf. Ortsteil/Hausnummerzusatz ergänzen.
 6. Prüfintervall wählen (Standard 24 Stunden, mindestens 6 Stunden). Alle Bandbreiten werden automatisch in Mbit/s angezeigt.
 
 Die Einrichtung prüft die Verbindung, bevor die Adresse gespeichert wird. Bei HTTP 503 oder unbekannter Antwort bitte später erneut versuchen. Mehrere verschiedene Adressen sind möglich.
 
 Manuelle Installation: den Ordner `custom_components/telekom_festnetz` nach `config/custom_components/` kopieren und Home Assistant neu starten.
+
+## Version 0.9.0 – Adressvorschläge bei der Einrichtung
+
+1. Anzeigenamen und PLZ eingeben und bestätigen.
+2. Die Telekom T-Map liefert Ortsvorschläge. Ein einzelner zurückgelieferter Ort wird vorausgefüllt; bei mehreren Treffern ist eine Auswahl möglich. Ort bei Bedarf manuell korrigieren.
+3. Optional den Straßenanfang eingeben und bestätigen. Die passenden Straßen erscheinen als auswählbare Vorschläge im letzten Schritt. Vollständige Straße und Hausnummer bei Bedarf manuell ergänzen.
+
+Die Suche liefert nur eine begrenzte Trefferauswahl, insbesondere bei PLZ mit mehreren Orten. Alle Adressfelder sind deshalb manuell korrigierbar; auch bei einem Suchfehler bleibt die Einrichtung möglich. Die Vorschläge werden nach Bestätigen der jeweiligen Schritte geladen (kein Live-Autocomplete bei jedem Tastendruck). Bestehende Adressen und Entitäten bleiben unverändert.
 
 ## Version 0.8.1 – Mausrad-Zoom
 
