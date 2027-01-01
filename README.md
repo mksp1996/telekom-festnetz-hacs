@@ -1,6 +1,6 @@
 # Telekom Festnetz für Home Assistant (HACS)
 
-**Beta 0.9.1 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
+**Beta 0.9.2 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
 
 Überwacht die vom Telekom-Backend gemeldete maximale Festnetz-Bandbreite, Glasfaser-Angebote und den Ausbaustatus. Kein Router, kein MeinMagenta-Login, keine Bestellung.
 
@@ -18,6 +18,12 @@
 Die Einrichtung prüft die Verbindung, bevor die Adresse gespeichert wird. Bei HTTP 503 oder unbekannter Antwort bitte später erneut versuchen. Mehrere verschiedene Adressen sind möglich.
 
 Manuelle Installation: den Ordner `custom_components/telekom_festnetz` nach `config/custom_components/` kopieren und Home Assistant neu starten.
+
+## Version 0.9.2 – Bestehende Adresse ändern
+
+Unter **Einstellungen → Geräte & Dienste → Telekom Festnetz → ⋮ am betreffenden Integrationseintrag → Neu konfigurieren** kann die gespeicherte Adresse geändert werden. Alle vorhandenen Werte (einschließlich Anzeigename und Prüfintervall) sind in einem direkt bearbeitbaren Formular vorausgefüllt.
+
+Die neue Adresse wird vor dem Speichern geprüft. Ist sie bereits in einem anderen Eintrag eingerichtet oder schlägt die Prüfung fehl, bleibt die bisherige Konfiguration bestehen. Nach erfolgreicher Prüfung lädt Home Assistant denselben Eintrag neu. Geräte- und Entitäts-IDs, Dashboards, Automationen und bisherige Historie bleiben erhalten; bei einem Adresswechsel setzt sich die Historie der Sensoren daher mit den Werten des neuen Standorts fort.
 
 ## Version 0.9.1 – MagentaZuhause Regio
 

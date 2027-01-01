@@ -31,16 +31,32 @@
           "district": "District",
           "interval": "Check interval (hours)"
         }
+      },
+      "reconfigure": {
+        "title": "Edit existing address",
+        "description": "Edit the saved address or check interval. The new address is verified with Telekom. The existing device and entities are retained.",
+        "data": {
+          "name": "Display name",
+          "postcode": "Postal code",
+          "city": "City",
+          "street": "Street",
+          "house_number": "House number",
+          "house_number_suffix": "House number suffix",
+          "district": "District",
+          "interval": "Check interval (hours)"
+        }
       }
     },
     "error": {
       "invalid_address": "Enter a complete address and a five-digit German postal code.",
       "cannot_connect": "Telekom request failed or the response format is unknown. Please try again later.",
       "captcha_required": "Telekom requires interactive verification or returned an unknown verification status.",
-      "invalid_postcode": "Enter a five-digit German postal code."
+      "invalid_postcode": "Enter a five-digit German postal code.",
+      "duplicate_address": "This address is already configured in another entry."
     },
     "abort": {
-      "already_configured": "This address is already configured."
+      "already_configured": "This address is already configured.",
+      "reconfigure_successful": "Address updated successfully. The integration will reload."
     }
   },
   "entity": {

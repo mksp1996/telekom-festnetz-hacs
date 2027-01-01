@@ -118,3 +118,79 @@ class TestGuidedFlow(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(form["step_id"], "location")
             self.assertEqual(field(form, "city")[0].default, "")
             self.assertIs(field(form, "city")[1], str)
+
+
+class TestReconfigureFlow(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.original = {
+            "name": "Alter Name", "postcode": "01234", "city": "Teststadt",
+            "street": "Teststraße", "house_number": "1", "house_number_suffix": "a",
+            "district": "Nord", "interval": 12,
+        }
+        self.entry = types.SimpleNamespace(
+            entry_id="existing-entry", title="Standort A", data=self.original.copy(),
+            unique_id=flowmod._address_unique_id(flowmod._address(self.original)),
+        )
+        self.flow = flowmod.TelekomConfigFlow()
+        self.flow._get_reconfigure_entry = lambda: self.entry
+        self.flow.async_update_reload_and_abort = unittest.mock.Mock(return_value={
+            "type": "abort", "reason": "reconfigure_successful",
+        })
+        self.flow.async_create_entry = unittest.mock.Mock()
+
+    async def test_all_current_values_are_prefilled(self):
+        form = await self.flow.async_step_reconfigure()
+        self.assertEqual(form["step_id"], "reconfigure")
+        for key, value in self.original.items():
+            self.assertEqual(field(form, key)[0].default, self.entry.title if key == "name" else value)
+        self.flow.async_update_reload_and_abort.assert_not_called()
+
+    async def test_new_address_updates_same_entry_and_fingerprint(self):
+        updates = {"name": "Standort B", "postcode": "01235", "city": "Anderer Ort",
+                   "street": "Neue Straße", "house_number": "2", "house_number_suffix": "",
+                   "district": "", "interval": 24}
+        with patch.object(flowmod, "async_check", AsyncMock()) as check:
+            result = await self.flow.async_step_reconfigure(updates)
+        self.assertEqual(result["reason"], "reconfigure_successful")
+        address = flowmod._address(updates)
+        check.assert_awaited_once_with(address)
+        self.flow.async_update_reload_and_abort.assert_called_once_with(
+            self.entry, unique_id=flowmod._address_unique_id(address), title="Standort B",
+            data_updates=updates, reason="reconfigure_successful",
+        )
+        self.assertNotEqual(self.entry.unique_id, self.flow.unique_id)
+        self.assertEqual(self.entry.entry_id, "existing-entry")
+        self.flow.async_create_entry.assert_not_called()
+
+    async def test_same_address_can_change_name_and_interval(self):
+        self.flow.async_set_unique_id = AsyncMock(return_value=self.entry)
+        with patch.object(flowmod, "async_check", AsyncMock()):
+            result = await self.flow.async_step_reconfigure({"name": "Neuer Name", "interval": 48})
+        self.assertEqual(result["reason"], "reconfigure_successful")
+        self.assertEqual(self.flow.async_update_reload_and_abort.call_args.kwargs["unique_id"], self.entry.unique_id)
+        self.assertEqual(self.flow.async_update_reload_and_abort.call_args.kwargs["data_updates"]["interval"], 48)
+
+    async def test_duplicate_address_leaves_entry_untouched(self):
+        self.flow.async_set_unique_id = AsyncMock(return_value=types.SimpleNamespace(entry_id="other"))
+        with patch.object(flowmod, "async_check", AsyncMock()) as check:
+            result = await self.flow.async_step_reconfigure({"house_number": "5"})
+        self.assertEqual(result["errors"]["base"], "duplicate_address")
+        self.assertEqual(field(result, "house_number")[0].default, "5")
+        check.assert_not_awaited()
+        self.flow.async_update_reload_and_abort.assert_not_called()
+
+    async def test_failed_checks_preserve_old_entry_and_input(self):
+        for exception, error in ((flowmod.TelekomError, "cannot_connect"), (flowmod.CaptchaRequired, "captcha_required")):
+            with patch.object(flowmod, "async_check", AsyncMock(side_effect=exception)):
+                result = await self.flow.async_step_reconfigure({"house_number": "9"})
+            self.assertEqual(result["errors"]["base"], error)
+            self.assertEqual(field(result, "house_number")[0].default, "9")
+        self.assertEqual(self.entry.data, self.original)
+        self.flow.async_update_reload_and_abort.assert_not_called()
+
+    async def test_invalid_postcode_not_sent(self):
+        with patch.object(flowmod, "async_check", AsyncMock()) as check:
+            result = await self.flow.async_step_reconfigure({"postcode": "123"})
+        self.assertEqual(result["errors"]["base"], "invalid_address")
+        check.assert_not_awaited()
+        self.flow.async_update_reload_and_abort.assert_not_called()

@@ -33,6 +33,36 @@ def _required(key, value):
     return vol.Required(key, default=value) if value is not None else vol.Required(key)
 
 
+def _address(values):
+    return Address(**{key: values[key] for key in (
+        "postcode", "city", "street", "house_number")},
+        house_number_suffix=values.get("house_number_suffix", ""),
+        district=values.get("district", ""))
+
+
+def _address_unique_id(address):
+    # Config-entry ID (and therefore device/entity IDs) stays independent
+    # of this address fingerprint, which is only used to prevent duplicates.
+    key = "|".join(str(x).casefold() for x in (
+        address.postcode, address.city, address.street,
+        address.house_number, address.house_number_suffix, address.district))
+    return hashlib.sha256(key.encode()).hexdigest()
+
+
+def _address_schema(values, street, street_options=()):
+    return vol.Schema({
+        vol.Required("name", default=values.get("name", "Telekom Festnetz")): cv.string,
+        vol.Required("postcode", default=values["postcode"]): cv.string,
+        vol.Required("city", default=values["city"]): cv.string,
+        _required("street", street): _choice(street_options),
+        vol.Required("house_number", default=values.get("house_number", "")): cv.string,
+        vol.Optional("house_number_suffix", default=values.get("house_number_suffix", "")): cv.string,
+        vol.Optional("district", default=values.get("district", "")): cv.string,
+        vol.Required("interval", default=values.get("interval", DEFAULT_INTERVAL)): vol.All(
+            vol.Coerce(int), vol.Range(min=6, max=168)),
+    })
+
+
 class TelekomConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 3
 
@@ -109,17 +139,11 @@ class TelekomConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             clean = {k: v.strip() if isinstance(v, str) else v for k, v in user_input.items()}
             values.update(clean)
             try:
-                address = Address(**{k: values[k] for k in (
-                    "postcode", "city", "street", "house_number")},
-                    house_number_suffix=values.get("house_number_suffix", ""),
-                    district=values.get("district", ""))
+                address = _address(values)
             except ValueError:
                 errors["base"] = "invalid_address"
             else:
-                key = "|".join(str(x).casefold() for x in (
-                    address.postcode, address.city, address.street,
-                    address.house_number, address.house_number_suffix, address.district))
-                await self.async_set_unique_id(hashlib.sha256(key.encode()).hexdigest())
+                await self.async_set_unique_id(_address_unique_id(address))
                 self._abort_if_unique_id_configured()
                 try:
                     await async_check(address)
@@ -147,15 +171,44 @@ class TelekomConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         ) else ()
         if not street_options and street is None:
             street = ""
-        schema = vol.Schema({
-            vol.Required("name", default=values.get("name", "Telekom Festnetz")): cv.string,
-            vol.Required("postcode", default=values["postcode"]): cv.string,
-            vol.Required("city", default=values["city"]): cv.string,
-            _required("street", street): _choice(street_options),
-            vol.Required("house_number", default=values.get("house_number", "")): cv.string,
-            vol.Optional("house_number_suffix", default=values.get("house_number_suffix", "")): cv.string,
-            vol.Optional("district", default=values.get("district", "")): cv.string,
-            vol.Required("interval", default=values.get("interval", DEFAULT_INTERVAL)): vol.All(
-                vol.Coerce(int), vol.Range(min=6, max=168)),
-        })
-        return self.async_show_form(step_id="address", data_schema=schema, errors=errors)
+        return self.async_show_form(
+            step_id="address", data_schema=_address_schema(values, street, street_options), errors=errors,
+        )
+
+    async def async_step_reconfigure(self, user_input=None):
+        """Edit the existing address and reload without replacing its entry."""
+        entry = self._get_reconfigure_entry()
+        values = dict(entry.data)
+        values["name"] = entry.title
+        errors = {}
+        if user_input is not None:
+            clean = {k: v.strip() if isinstance(v, str) else v for k, v in user_input.items()}
+            values.update(clean)
+            try:
+                address = _address(values)
+            except (KeyError, ValueError):
+                errors["base"] = "invalid_address"
+            else:
+                unique_id = _address_unique_id(address)
+                existing = await self.async_set_unique_id(unique_id)
+                # The same address is valid when editing its own entry, but
+                # never overwrite a different existing address configuration.
+                if existing is not None and existing.entry_id != entry.entry_id:
+                    errors["base"] = "duplicate_address"
+                else:
+                    try:
+                        await async_check(address)
+                    except CaptchaRequired:
+                        errors["base"] = "captcha_required"
+                    except TelekomError:
+                        errors["base"] = "cannot_connect"
+                    else:
+                        return self.async_update_reload_and_abort(
+                            entry, unique_id=unique_id, title=values["name"] or "Telekom Festnetz",
+                            data_updates=values, reason="reconfigure_successful",
+                        )
+
+        return self.async_show_form(
+            step_id="reconfigure", data_schema=_address_schema(values, values.get("street", "")),
+            errors=errors,
+        )
