@@ -1,6 +1,6 @@
 # Telekom Festnetz für Home Assistant (HACS)
 
-**Beta 0.9.0 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
+**Beta 0.9.1 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
 
 Überwacht die vom Telekom-Backend gemeldete maximale Festnetz-Bandbreite, Glasfaser-Angebote und den Ausbaustatus. Kein Router, kein MeinMagenta-Login, keine Bestellung.
 
@@ -18,6 +18,17 @@
 Die Einrichtung prüft die Verbindung, bevor die Adresse gespeichert wird. Bei HTTP 503 oder unbekannter Antwort bitte später erneut versuchen. Mehrere verschiedene Adressen sind möglich.
 
 Manuelle Installation: den Ordner `custom_components/telekom_festnetz` nach `config/custom_components/` kopieren und Home Assistant neu starten.
+
+## Version 0.9.1 – MagentaZuhause Regio
+
+Die ACE-Verfügbarkeitsprüfung liefert Regio-Tarife über separate `wholebuy`-Empfehlungen und `wholebuyBandBreite`. Diese werden jetzt berücksichtigt, ebenso wie explizit verfügbare, als Regio bezeichnete Kupferprodukte in der adressgenauen T-Map-Abfrage. Ein regionaler Preis allein gilt nicht als Regio-Angebot.
+
+- Glasfaser-Angebote haben wie bisher Vorrang.
+- Ohne entsprechendes Glasfaser-Angebot wird der schnellere Anschluss aus Regio und gewöhnlichem Festnetz gewählt, bei gleichen Geschwindigkeiten reguläres Festnetz.
+- Die beiden Bandbreiten stammen aus demselben Tarif. Fehlt Regio-Upload, bleibt er unbekannt; es wird kein DSL-Upload übernommen.
+- Der vorhandene Sensor **Anschlusstechnik** zeigt bei ausgewähltem Regio „Regio (Partnernetz)“. Seine Attribute enthalten zusätzlich Regio-Angebot, Tarif, Netzbetreiber und Bandbreiten (soweit gemeldet), auch wenn Glasfaser oder schnelleres DSL bevorzugt wird. Es werden keine neuen Entitäten angelegt.
+
+An einer öffentlichen Testadresse meldete ACE 16/2,4 Mbit/s allgemeines Festnetz und MagentaZuhause L Regio mit 100/40 Mbit/s über EWE TEL. Die T-Map bestätigte den Regio-Tarif. Die Angaben sind unverbindliche Anbieterangebote; insbesondere stellt ein Tarifangebot keine Aktivierungs- oder Bestellgarantie dar.
 
 ## Version 0.9.0 – Adressvorschläge bei der Einrichtung
 
@@ -79,9 +90,9 @@ Die Adresse bleibt erhalten; Aktualisierung über HACS und Neustart genügen.
 
 | Entität | Bedeutung |
 | --- | --- |
-| Anschlusstechnik | Glasfaser (Angebot), DSL / Festnetz, kein Angebot oder unbekannt |
-| Maximaler Download | Glasfaser-Download bevorzugt, sonst allgemeiner maxDownstream (Mbit/s) |
-| Maximaler Upload | Glasfaser-Upload bevorzugt, sonst allgemeiner maxUpstream (Mbit/s) |
+| Anschlusstechnik | Glasfaser (Angebot), Regio (Partnernetz), DSL / Festnetz, kein Angebot oder unbekannt |
+| Maximaler Download | Download der bevorzugten Anschlusstechnik (Mbit/s) |
+| Maximaler Upload | Upload der bevorzugten Anschlusstechnik (Mbit/s) |
 | Glasfaser-Angebot gemeldet | An: explizite Glasfaser-Tarifempfehlung oder positive fiberBandbreite; aus: gültige Angebotsliste ohne Glasfaser und fiberBandbreite null |
 | Glasfaser-Ausbaustatus | Gemeldeter tmagic-Status, z. B. Vorvermarktung, Homes Passed, vorbereitet, erschlossen oder angeschlossen |
 | Glasfaser-Ausbaubeginn/-ende | Vom Backend gemeldeter Ausbauzeitraum (sofern vorhanden, keine Termingarantie) |

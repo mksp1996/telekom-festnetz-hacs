@@ -79,7 +79,8 @@
           "fiber": "Glasfaser (Angebot)",
           "fixed_line": "DSL / Festnetz",
           "none": "Kein Angebot",
-          "unknown": "Unbekannt"
+          "unknown": "Unbekannt",
+          "regio": "Regio (Partnernetz)"
         }
       }
     },

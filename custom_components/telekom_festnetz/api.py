@@ -51,6 +51,13 @@ class Availability:
     fiber_source: str = "ace"
     tmap_status: str = "not_checked"
     tmap_fiber_available: bool = False
+    regio_offered: bool | None = None
+    regio_downstream: float | None = None
+    regio_upstream: float | None = None
+    regio_tariff: str | None = None
+    regio_carrier: str | None = None
+    regio_source: str = "ace"
+    tmap_regio_available: bool = False
 
     def mbps(self, key: str) -> float | None:
         """Convert the backend's kbit/s bandwidth to Mbit/s."""
@@ -67,6 +74,14 @@ class Availability:
             )
         ):
             return "fiber"
+        # Outside an offered fiber connection, prefer the faster fixed-line
+        # product. Equal speeds favour the own-network DSL offer.
+        if self.regio_offered is True and (
+            self.downstream <= 0 or
+            (self.regio_downstream or -1, self.regio_upstream or -1)
+            > (self.downstream, self.upstream)
+        ):
+            return "regio"
         if self.downstream > 0:
             return "fixed_line"
         return "none" if self.fiber_offered is False else "unknown"
@@ -75,7 +90,8 @@ class Availability:
         """Select download/upload from the same technology, never mix them."""
         if direction not in ("downstream", "upstream"):
             raise ValueError("Invalid bandwidth direction")
-        key = f"fiber_{direction}" if self.preferred_technology == "fiber" else direction
+        technology = self.preferred_technology
+        key = f"{technology}_{direction}" if technology in ("fiber", "regio") else direction
         return self.mbps(key)
 
 
@@ -135,6 +151,51 @@ def _is_fiber_offer(offer):
     )
 
 
+def _regio_name(value):
+    """Recognize an explicit name, not a regional price flag."""
+    return isinstance(value, str) and re.search(r"\bregio\b", value, re.I) is not None
+
+
+def _is_regio_offer(offer):
+    source = str(offer.get("quelle") or "").casefold()
+    return source == "wholebuy" or (
+        source != "interessenten" and any(
+            _regio_name(offer.get(key)) for key in ("produktName", "zmpproduktName")
+        )
+    )
+
+
+def _safe_label(value):
+    return value.strip()[:160] if isinstance(value, str) and value.strip() else None
+
+
+def _ace_regio(offers, offer_list_valid, legacy):
+    """Select one explicit Regio/wholesale recommendation, never mix rates."""
+    regio_offers = [
+        offer for offer in offers if isinstance(offer, dict) and _is_regio_offer(offer)
+    ] if isinstance(offers, list) else []
+    candidates = []
+    for offer in regio_offers:
+        download = _optional_number(offer.get("maxDownloadKabel"))
+        upload = _optional_number(offer.get("maxUploadKabel"))
+        if download is None or download <= 0:
+            continue
+        carrier = offer.get("carrier")
+        candidates.append((
+            download, upload if upload is not None and upload > 0 else None,
+            _safe_label(offer.get("produktName")) or _safe_label(offer.get("zmpproduktName")),
+            _safe_label(carrier.get("name")) if isinstance(carrier, dict) else None,
+        ))
+    best = max(candidates, key=lambda x: (x[0], x[1] or -1), default=None)
+    if best is not None:
+        return True, *best
+    # The independent aggregate has no corresponding upload/tariff metadata.
+    if legacy is not None and legacy > 0:
+        return True, legacy, None, None, None
+    return (True if regio_offers else False if offer_list_valid and legacy == 0 else None,
+            None, None, None, None)
+
+
 def parse_availability(payload):
     """Parse validated general rates and independent fiber evidence."""
     if not isinstance(payload, dict) or any(payload.get(key) for key in (
@@ -170,6 +231,10 @@ def parse_availability(payload):
         False if offer_list_valid and legacy_fiber == 0 else None
     )
 
+    regio_offered, regio_downstream, regio_upstream, regio_tariff, regio_carrier = _ace_regio(
+        offers, offer_list_valid, _optional_number(payload.get("wholebuyBandBreite")),
+    )
+
     tmagic = payload.get("tmagic")
     tmagic = tmagic if isinstance(tmagic, dict) else {}
     raw_status = tmagic.get("status")
@@ -185,6 +250,11 @@ def parse_availability(payload):
         fiber_build_start=_provider_date(tmagic.get("ausbaudatumAnfang")),
         fiber_build_end=_provider_date(tmagic.get("ausbaudatumEnde")),
         homes_passed_downstream=_optional_number(payload.get("homespassedBandBreite")),
+        regio_offered=regio_offered,
+        regio_downstream=regio_downstream,
+        regio_upstream=regio_upstream,
+        regio_tariff=regio_tariff,
+        regio_carrier=regio_carrier,
     )
 
 
@@ -263,6 +333,47 @@ def _merge_tmap(availability, rates):
                    tmap_fiber_available=True)
 
 
+def _tmap_regio_offer(payload):
+    """Read an explicitly available, named Regio fixed-line product."""
+    if not isinstance(payload, dict) or not isinstance(payload.get("products"), list):
+        return None
+    candidates = []
+    for product in payload["products"]:
+        if (not isinstance(product, dict)
+            or product.get("type") != "AVAILABLE_COPPER"
+            or product.get("displayStatus") != "AVAILABLE"
+            or product.get("hybrid") is True
+            or not _regio_name(product.get("name"))):
+            continue
+        speed = product.get("speed")
+        if not isinstance(speed, dict):
+            continue
+        down, up = speed.get("download"), speed.get("upload")
+        download = _optional_number(down.get("fixedline")) if isinstance(down, dict) else None
+        upload = _optional_number(up.get("fixedline")) if isinstance(up, dict) else None
+        if download is not None and download > 0:
+            candidates.append((download, upload if upload is not None and upload > 0 else None,
+                               _safe_label(product.get("name"))))
+    return max(candidates, key=lambda pair: (pair[0], pair[1] or -1), default=None)
+
+
+def _merge_tmap_regio(availability, offer):
+    """Use a faster T-Map Regio offer; preserve ACE tariff/carrier on equal rates."""
+    if offer is None:
+        return availability
+    download, upload, name = offer
+    old = (availability.regio_downstream or -1, availability.regio_upstream or -1)
+    new = (download, upload or -1)
+    updates = {
+        "regio_offered": True, "tmap_regio_available": True,
+        "tmap_status": "regio_ok" if availability.tmap_status == "no_available_fiber" else availability.tmap_status,
+    }
+    if new > old or (new == old and availability.regio_tariff is None):
+        updates.update(regio_downstream=download, regio_upstream=upload,
+                       regio_tariff=name, regio_carrier=None, regio_source="tmap")
+    return replace(availability, **updates)
+
+
 async def _async_enrich_tmap(session, address, kls_id, availability):
     """Supplement ACE with the public T-Map address and tariff lookup."""
     if kls_id is None:
@@ -288,7 +399,8 @@ async def _async_enrich_tmap(session, address, kls_id, availability):
             payload = await response.json(content_type=None)
         if not isinstance(payload, dict) or not isinstance(payload.get("products"), list):
             return replace(availability, tmap_status="invalid_products_response")
-        return _merge_tmap(availability, _tmap_fiber_rates(payload))
+        availability = _merge_tmap(availability, _tmap_fiber_rates(payload))
+        return _merge_tmap_regio(availability, _tmap_regio_offer(payload))
     except (aiohttp.ClientError, TimeoutError, ValueError, UnicodeError):
         # The supplementary check must not break existing DSL/fiber readings.
         return replace(availability, tmap_status="request_failed")

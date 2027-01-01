@@ -79,7 +79,8 @@
           "fiber": "Fiber (offer)",
           "fixed_line": "DSL / fixed line",
           "none": "No offer",
-          "unknown": "Unknown"
+          "unknown": "Unknown",
+          "regio": "Regio (partner network)"
         }
       }
     },

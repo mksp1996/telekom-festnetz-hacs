@@ -36,20 +36,35 @@ class Bandwidth(TelekomEntity, SensorEntity):
     @property
     def extra_state_attributes(self):
         data = self.coordinator.data
+        technology = data.preferred_technology
+        source = data.regio_source if technology == "regio" else data.fiber_source if technology == "fiber" else "ace"
         return {
-            "source": "Telekom T-Map" if data.preferred_technology == "fiber" and data.fiber_source == "tmap" else "Telekom ACE",
+            "source": "Telekom T-Map" if source == "tmap" else "Telekom ACE",
             "tmap_check": data.tmap_status,
         }
 
 
 class Technology(TelekomEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options = ["fiber", "fixed_line", "none", "unknown"]
+    _attr_options = ["fiber", "regio", "fixed_line", "none", "unknown"]
     _attr_icon = "mdi:ethernet"
 
     @property
     def native_value(self):
         return self.coordinator.data.preferred_technology
+
+    @property
+    def extra_state_attributes(self):
+        data = self.coordinator.data
+        return {
+            "regio_offered": data.regio_offered,
+            "regio_download_mbit_s": data.mbps("regio_downstream"),
+            "regio_upload_mbit_s": data.mbps("regio_upstream"),
+            "regio_tariff": data.regio_tariff,
+            "regio_carrier": data.regio_carrier,
+            "regio_source": "Telekom T-Map" if data.regio_source == "tmap" else "Telekom ACE",
+            "regio_tmap_available": data.tmap_regio_available,
+        }
 
 
 class FiberStatus(TelekomEntity, SensorEntity):

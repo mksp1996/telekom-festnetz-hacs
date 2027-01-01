@@ -228,6 +228,94 @@ class TestAvailability(unittest.TestCase):
         self.assertEqual(result.fiber_status, "planning")
         self.assertEqual(result.preferred_technology, "fixed_line")
 
+    def test_regio_recommendations_take_precedence_over_slower_dsl(self):
+        result = api.parse_availability({
+            "maxDownstream": 16000, "maxUpstream": 2400,
+            "fiberBandbreite": 0, "wholebuyBandBreite": 100000,
+            "empfehlungen": {"empfehlung": [
+                {"quelle": "hpac", "produktName": "MagentaZuhause S", "maxDownloadKabel": 16000, "maxUploadKabel": 2400},
+                {"quelle": "wholebuy", "produktName": "MagentaZuhause M Regio", "maxDownloadKabel": 50000, "maxUploadKabel": 10000},
+                {"quelle": "wholebuy", "produktName": "MagentaZuhause L Regio", "maxDownloadKabel": 100000, "maxUploadKabel": 40000,
+                 "carrier": {"name": "EWE TEL GmbH"}, "isRegioPreis": False},
+            ]},
+        })
+        self.assertEqual(result.preferred_technology, "regio")
+        self.assertEqual(result.preferred_mbps("downstream"), 100)
+        self.assertEqual(result.preferred_mbps("upstream"), 40)
+        self.assertEqual(result.regio_tariff, "MagentaZuhause L Regio")
+        self.assertEqual(result.regio_carrier, "EWE TEL GmbH")
+        self.assertTrue(result.regio_offered)
+        self.assertFalse(result.fiber_offered)
+
+    def test_regio_missing_upload_never_mixes_other_tariff(self):
+        data = api.parse_availability({
+            "maxDownstream": 100000, "maxUpstream": 40000,
+            "wholebuyBandBreite": 250000,
+            "empfehlungen": {"empfehlung": [
+                {"quelle": "wholebuy", "produktName": "MagentaZuhause L Regio", "maxDownloadKabel": 100000, "maxUploadKabel": 40000},
+                {"quelle": "wholebuy", "produktName": "MagentaZuhause XL Regio", "maxDownloadKabel": 250000},
+            ]},
+        })
+        self.assertEqual(data.preferred_mbps("downstream"), 250)
+        self.assertIsNone(data.preferred_mbps("upstream"))
+
+    def test_wholebuy_bandwidth_without_tariff_is_not_guessed(self):
+        data = api.parse_availability({"maxDownstream": 0, "maxUpstream": 0, "wholebuyBandBreite": 50000})
+        self.assertEqual(data.preferred_technology, "regio")
+        self.assertEqual(data.preferred_mbps("downstream"), 50)
+        self.assertIsNone(data.preferred_mbps("upstream"))
+        self.assertIsNone(data.regio_tariff)
+
+    def test_regional_price_does_not_imply_regio(self):
+        data = api.parse_availability({"maxDownstream": 250000, "maxUpstream": 40000,
+            "wholebuyBandBreite": 0, "empfehlungen": {"empfehlung": [
+                {"quelle": "hpac", "produktName": "MagentaZuhause XL", "isRegioPreis": True},
+            ]}})
+        self.assertFalse(data.regio_offered)
+        self.assertEqual(data.preferred_technology, "fixed_line")
+
+    def test_fiber_priority_and_faster_dsl(self):
+        for tech, downstream, fiber in (("fiber", 16000, 1000000), ("fixed_line", 250000, 0), ("fixed_line", 100000, 0)):
+            data = api.parse_availability({
+                "maxDownstream": downstream, "maxUpstream": 40000, "fiberBandbreite": fiber,
+                "wholebuyBandBreite": 100000, "empfehlungen": {"empfehlung": [
+                    {"quelle": "wholebuy", "produktName": "MagentaZuhause L Regio", "maxDownloadKabel": 100000, "maxUploadKabel": 40000},
+                ]},
+            })
+            self.assertEqual(data.preferred_technology, tech)
+            self.assertTrue(data.regio_offered)
+
+    def test_tmap_regio_only_explicitly_available_nonhybrid(self):
+        products = {"products": [
+            {"type": "AVAILABLE_COPPER", "displayStatus": "AVAILABLE", "name": "MagentaZuhause L (Regio)", "hybrid": False,
+             "speed": {"download": {"fixedline": 100000}, "upload": {"fixedline": 40000}}},
+            {"type": "AVAILABLE_COPPER", "displayStatus": "AVAILABLE", "name": "MagentaZuhause XL", "speed": {"download": {"fixedline": 250000}}},
+            {"type": "AVAILABLE_COPPER", "displayStatus": "PLANNED", "name": "MagentaZuhause XL Regio", "speed": {"download": {"fixedline": 250000}}},
+            {"type": "AVAILABLE_COPPER", "displayStatus": "AVAILABLE", "name": "MagentaZuhause Regio Hybrid", "hybrid": True, "speed": {"download": {"fixedline": 500000}}},
+        ]}
+        offer = api._tmap_regio_offer(products)
+        self.assertEqual(offer, (100000, 40000, "MagentaZuhause L (Regio)"))
+        ace = api.parse_availability({"maxDownstream": 16000, "maxUpstream": 2400})
+        result = api._merge_tmap_regio(api._merge_tmap(ace, None), offer)
+        self.assertEqual(result.preferred_technology, "regio")
+        self.assertEqual(result.regio_source, "tmap")
+        self.assertEqual(result.tmap_status, "regio_ok")
+        self.assertEqual(result.preferred_mbps("upstream"), 40)
+        self.assertTrue(result.tmap_regio_available)
+
+    def test_tmap_regio_equal_preserves_carrier_and_faster_no_mix(self):
+        ace = api.parse_availability({"maxDownstream": 16000, "maxUpstream": 2400,
+            "empfehlungen": {"empfehlung": [{"quelle": "wholebuy", "produktName": "MagentaZuhause L Regio",
+                "maxDownloadKabel": 100000, "maxUploadKabel": 40000, "carrier": {"name": "Testnetz"}}]}})
+        same = api._merge_tmap_regio(ace, (100000, 40000, "MagentaZuhause L (Regio)"))
+        self.assertEqual(same.regio_carrier, "Testnetz")
+        self.assertEqual(same.regio_source, "ace")
+        faster = api._merge_tmap_regio(ace, (250000, None, "MagentaZuhause XL (Regio)"))
+        self.assertEqual(faster.preferred_mbps("downstream"), 250)
+        self.assertIsNone(faster.preferred_mbps("upstream"))
+        self.assertIsNone(faster.regio_carrier)
+
+
 from unittest.mock import patch
 
 
@@ -318,6 +406,19 @@ class TestFullTmapRequest(unittest.IsolatedAsyncioTestCase):
     PRODUCTS = {"products": [{"type": "AVAILABLE_FIBER", "displayStatus": "AVAILABLE",
                                "speed": {"download": {"fixedline": 2000000},
                                          "upload": {"fixedline": 1000000}}}]}
+
+    async def test_complete_regio_lookup(self):
+        session = MultiSession(Response(200, self.SEARCH), Response(200, {"products": [
+            {"type": "AVAILABLE_COPPER", "displayStatus": "AVAILABLE", "name": "MagentaZuhause L (Regio)",
+             "speed": {"download": {"fixedline": 100000}, "upload": {"fixedline": 40000}}}
+        ]}))
+        session.second = Response(200, {"klsid": 123, "maxDownstream": 16000, "maxUpstream": 2400})
+        with patch.object(api.aiohttp, "ClientSession", return_value=session):
+            result = await api.async_check(self.ADDRESS)
+        self.assertEqual(result.preferred_technology, "regio")
+        self.assertEqual(result.preferred_mbps("downstream"), 100)
+        self.assertEqual(result.preferred_mbps("upstream"), 40)
+        self.assertEqual(session.product_params["klsId"], "123")
 
     async def test_complete_2g_lookup(self):
         session = MultiSession(Response(200, self.SEARCH), Response(200, self.PRODUCTS))
