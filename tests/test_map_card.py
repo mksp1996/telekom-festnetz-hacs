@@ -3,7 +3,7 @@ import importlib.util
 from pathlib import Path
 from types import SimpleNamespace
 import unittest
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, call
 
 spec = importlib.util.spec_from_file_location(
     "telekom_map_card",
@@ -21,7 +21,8 @@ class TestMapCard(unittest.IsolatedAsyncioTestCase):
         await card.async_setup_map_card(hass, frontend, static_path)
         static_path.assert_called_once_with(card.STATIC_PATH, str(card.STATIC_DIR), False)
         hass.http.async_register_static_paths.assert_awaited_once_with(["static"])
-        frontend.add_extra_js_url.assert_called_once_with(hass, card.CARD_RESOURCE)
+        self.assertEqual(frontend.add_extra_js_url.call_args_list, [call(hass, card.CARD_RESOURCE), call(hass, card.STATUS_RESOURCE)])
+        self.assertTrue((card.STATIC_DIR / "status-card.js").is_file())
         frontend.async_register_built_in_panel.assert_not_called()
         self.assertTrue(card.CARD_FILE.is_file())
         self.assertTrue((card.STATIC_DIR / "vendor/leaflet.js").is_file())

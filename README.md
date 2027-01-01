@@ -1,6 +1,6 @@
 # Telekom Festnetz für Home Assistant (HACS)
 
-**Beta 0.9.2 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
+**Beta 0.10.0 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
 
 Überwacht die vom Telekom-Backend gemeldete maximale Festnetz-Bandbreite, Glasfaser-Angebote und den Ausbaustatus. Kein Router, kein MeinMagenta-Login, keine Bestellung.
 
@@ -18,6 +18,25 @@
 Die Einrichtung prüft die Verbindung, bevor die Adresse gespeichert wird. Bei HTTP 503 oder unbekannter Antwort bitte später erneut versuchen. Mehrere verschiedene Adressen sind möglich.
 
 Manuelle Installation: den Ordner `custom_components/telekom_festnetz` nach `config/custom_components/` kopieren und Home Assistant neu starten.
+
+## Version 0.10.0 – Anschlusskarte und Tarifübersicht
+
+Die optionale Dashboard-Karte **Telekom Anschluss** zeigt die bevorzugte Anschlusstechnik, Download/Upload, gemeldete Verfügbarkeit, Regio-Netzbetreiber (falls bekannt), Glasfaser-Ausbaustatus, das gemeldete Ausbauende mit Countdown, die letzte erfolgreiche Prüfung und die einzelnen vom Backend gelieferten Tarife.
+
+Dashboard bearbeiten → Karte hinzufügen → **Telekom Anschluss** wählen. Bei mehreren Adressen den jeweiligen Sensor **Anschlusstechnik** auswählen. Alternativ per YAML (Entitäts-ID anpassen):
+
+```yaml
+type: custom:telekom-status-card
+title: Telekom Anschluss
+entity: sensor.telekom_festnetz_anschlusstechnik
+show_all_tariffs: false
+```
+
+Standardmäßig werden nur die Tarife der bevorzugten Technik gezeigt. Optional können alle gemeldeten Festnetztarife eingeblendet werden. Die Liste enthält nur konkret benannte, vom Backend gelieferte Festnetz-Angebote, keine erfundenen Geschwindigkeitsstufen, Hybrid- oder reinen Interessentenprodukte. Telekom liefert möglicherweise nur eine Auswahl. Die vorhandenen Sensoren und die optionale Netzkarte bleiben unverändert.
+
+Der Sensor **Anschlusstechnik** erhält zusätzliche Attribute: `tariffs`, `tariff_list_reported`, `availability_status`, `fiber_availability_status`, `preferred_download_mbit_s`, `preferred_upload_mbit_s`, `fiber_status`, `fiber_build_start`, `fiber_build_end` und `checked_at`. Statuswerte: `available_reported` (Telekom T-Map meldet verfügbares Produkt), `offer_reported` (Angebot gemeldet), `planned` (Planung), `pre_marketing` (Vorvermarktung), `no_offer` (kein Angebot gemeldet), `unknown` (unbekannt). Der Glasfaserstatus wird separat angezeigt, auch wenn derzeit DSL bevorzugt wird. Kein Status garantiert Bestellbarkeit oder einen Aktivierungstermin. Der Countdown ist die Differenz zum gemeldeten Datum in Kalendertagen, kein eigener Sensor; ein verstrichenes Datum wird ausdrücklich gekennzeichnet.
+
+Nach dem Update Home Assistant neu starten und das Dashboard neu laden. Die Karte wird nicht automatisch hinzugefügt und sendet keine eigenen Netzwerkabfragen.
 
 ## Version 0.9.2 – Bestehende Adresse ändern
 

@@ -57,6 +57,16 @@ class Technology(TelekomEntity, SensorEntity):
     def extra_state_attributes(self):
         data = self.coordinator.data
         return {
+            "availability_status": data.availability_status,
+            "fiber_availability_status": data.fiber_availability_status,
+            "tariffs": [tariff.attributes() for tariff in data.tariffs],
+            "tariff_list_reported": data.tariff_list_reported,
+            "preferred_download_mbit_s": data.preferred_mbps("downstream"),
+            "preferred_upload_mbit_s": data.preferred_mbps("upstream"),
+            "fiber_status": data.fiber_status,
+            "fiber_build_start": data.fiber_build_start.isoformat() if data.fiber_build_start else None,
+            "fiber_build_end": data.fiber_build_end.isoformat() if data.fiber_build_end else None,
+            "checked_at": data.checked_at.isoformat(),
             "regio_offered": data.regio_offered,
             "regio_download_mbit_s": data.mbps("regio_downstream"),
             "regio_upload_mbit_s": data.mbps("regio_upstream"),
