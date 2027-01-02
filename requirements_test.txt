@@ -1,1 +1,4 @@
 pytest-homeassistant==2026.11.3
+# Match Home Assistant 2026.11.3's package constraints. Later versions
+# removed a Bluetooth mock target used by the official test fixture.
+habluetooth==7.1.2
