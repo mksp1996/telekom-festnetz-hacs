@@ -4,7 +4,7 @@
 
 [![In Home Assistant öffnen](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=mksp1996&repository=telekom-festnetz-hacs&category=integration)
 
-**Beta 0.11.0 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
+**Version 1.0.0 — benutzerdefinierte Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
 
 Überwacht die vom Telekom-Backend gemeldete maximale Festnetz-Bandbreite, Glasfaser-Angebote und den Ausbaustatus. Kein Router, kein MeinMagenta-Login, keine Bestellung.
 
@@ -26,6 +26,13 @@ Ab Home Assistant 2026.11: **Einstellungen → Marketplace** öffnen und das Rep
 Die Einrichtung prüft die Verbindung, bevor die Adresse gespeichert wird. Bei HTTP 503 oder unbekannter Antwort bitte später erneut versuchen. Mehrere verschiedene Adressen sind möglich.
 
 Manuelle Installation: den Ordner `custom_components/telekom_festnetz` nach `config/custom_components/` kopieren und Home Assistant neu starten.
+
+## Version 1.0.0 – Stabile Veröffentlichung
+
+- MIT-Lizenz für den eigenen Integrationscode.
+- Automatische Marketplace-, Hassfest- und Home-Assistant-Laufzeittests.
+- Datenschutzfreundlicher Diagnoseexport.
+- Bestehende Adressen, Entitäten und Dashboards bleiben erhalten.
 
 ## Version 0.11.0 – Benachrichtigungen, Verlauf und Karte
 
@@ -188,3 +195,8 @@ python -m pytest -q tests_ha
 ```
 
 Dieser Test prüft Laden/Entladen, Bandbreiten, Einheiten und den Umgang mit einem Ausfall. Ein echter Telekom-Live-Test und ein Test der Dashboard-Karten in einer produktiven HA-Instanz sind davon unabhängig.
+
+
+## Lizenz
+
+Der eigene Integrationscode steht unter der [MIT-Lizenz](LICENSE). Die mitgelieferte Bibliothek Leaflet 1.9.4 bleibt unter ihrer ursprünglichen BSD-2-Clause-Lizenz (siehe vendorten Lizenztext). Marken und externe Kartendaten unterliegen den Rechten ihrer jeweiligen Inhaber.
