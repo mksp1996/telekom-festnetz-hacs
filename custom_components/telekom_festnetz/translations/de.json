@@ -29,7 +29,8 @@
           "house_number": "Hausnummer",
           "house_number_suffix": "Hausnummerzusatz",
           "district": "Ortsteil",
-          "interval": "Prüfintervall (Stunden)"
+          "interval": "Prüfintervall (Stunden)",
+          "notify_improvements": "Bei neuen Angeboten und höherer Bandbreite benachrichtigen"
         }
       },
       "reconfigure": {
@@ -43,7 +44,31 @@
           "house_number": "Hausnummer",
           "house_number_suffix": "Hausnummerzusatz",
           "district": "Ortsteil",
-          "interval": "Prüfintervall (Stunden)"
+          "interval": "Prüfintervall (Stunden)",
+          "notify_improvements": "Bei neuen Angeboten und höherer Bandbreite benachrichtigen",
+          "search_suggestions": "Orts- und Straßenvorschläge suchen"
+        }
+      },
+      "reconfigure_location": {
+        "title": "Ort und Straße suchen",
+        "data": {
+          "city": "Ort",
+          "street_prefix": "Straßenanfang"
+        }
+      },
+      "reconfigure_address": {
+        "title": "Neue Adresse bestätigen",
+        "description": "Wähle die passende Straße aus oder gib sie vollständig selbst ein. Ergänze die Hausnummer. Die vollständige Adresse wird anschließend bei Telekom geprüft.",
+        "data": {
+          "name": "Anzeigename",
+          "postcode": "PLZ",
+          "city": "Ort",
+          "street": "Straße",
+          "house_number": "Hausnummer",
+          "house_number_suffix": "Hausnummerzusatz",
+          "district": "Ortsteil",
+          "interval": "Prüfintervall (Stunden)",
+          "notify_improvements": "Bei neuen Angeboten und höherer Bandbreite benachrichtigen"
         }
       }
     },

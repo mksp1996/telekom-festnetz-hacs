@@ -17,7 +17,9 @@ function normalize(config = {}) {
   if (!Number.isInteger(height) || height < 280 || height > 1200) {
     throw new Error("Höhe muss zwischen 280 und 1200 Pixeln liegen.");
   }
-  return { title, height };
+  const entity = config.entity ?? "";
+  if (typeof entity !== "string" || (entity && !entity.startsWith("sensor."))) throw new Error("Bitte Anschlusstechnik-Sensor auswählen.");
+  return { title, height, entity };
 }
 
 function coverageLayers(fiber, dsl) {
@@ -51,14 +53,16 @@ class TelekomAvailabilityCard extends HTMLElement {
     this._searchVersion = 0;
   }
 
-  set hass(hass) { this._hass = hass; }
+  set hass(hass) { this._hass = hass; this._autoCenter(); }
 
   setConfig(config) {
+    const previous = this._config?.entity;
     this._config = normalize(config);
+    if (previous !== this._config.entity) { this._centered = false; this._searchVersion++; }
     if (!this._mapNode) this._create();
     this._heading.textContent = this._config.title;
     this._mapNode.style.height = `${this._config.height}px`;
-    if (this.isConnected) this._start();
+    if (this.isConnected) { this._start(); this._autoCenter(); }
   }
 
   connectedCallback() { if (this._mapNode) this._start(); }
@@ -70,6 +74,7 @@ class TelekomAvailabilityCard extends HTMLElement {
     this._map?.remove();
     this._map = this._coverage = this._marker = null;
     this._starting = false;
+    this._centered = false;
   }
 
   _create() {
@@ -114,6 +119,7 @@ class TelekomAvailabilityCard extends HTMLElement {
           <h2></h2>
           <form><input type="search" aria-label="Adresse oder Koordinate" placeholder="Adresse oder Koordinate" maxlength="160" required>
             <button type="submit">Suchen</button></form>
+          <button type="button" class="home" hidden title="Gespeicherten Anschluss anzeigen">Anschluss</button>
           <button type="button" class="reset" title="Deutschland anzeigen">Deutschland</button>
         </div>
         <div class="layers">
@@ -141,8 +147,11 @@ class TelekomAvailabilityCard extends HTMLElement {
     this._results = q(".results");
     this._query = q("input[type=search]");
     q("form").addEventListener("submit", event => { event.preventDefault(); this._search(); });
+    this._home = q(".home");
+    this._home.addEventListener("click", () => { this._centered = false; this._autoCenter(); });
     q(".reset").addEventListener("click", () => {
       this._searchVersion++;
+      this._centered = true;
       this._clearResults();
       this._setMessage("");
       if (this._marker) { this._marker.remove(); this._marker = null; }
@@ -179,10 +188,26 @@ class TelekomAvailabilityCard extends HTMLElement {
       this._resize = new ResizeObserver(() => this._map?.invalidateSize({ pan: false }));
       this._resize.observe(this._mapNode);
       this._setMessage("");
+      this._autoCenter();
     } catch (error) {
       if (generation === this._generation) this._setMessage("Karte konnte nicht geladen werden. Browser neu laden.");
     } finally {
       if (generation === this._generation) this._starting = false;
+    }
+  }
+
+  async _autoCenter() {
+    const entity = this._config?.entity;
+    if (this._home) this._home.hidden = !entity;
+    if (!entity || !this._map || !this._hass || this._centered) return;
+    this._centered = true;
+    const version = ++this._searchVersion;
+    try {
+      const result = await this._hass.callWS({type:"telekom_festnetz/map_location", entity_id:entity});
+      if (version !== this._searchVersion || !this.isConnected) return;
+      if (typeof result.lat === "number" && typeof result.lon === "number") this._showLocation(result);
+    } catch (error) {
+      if (version === this._searchVersion) this._setMessage("Gespeicherte Adresse nicht verfügbar (Administrator und exakte Koordinaten erforderlich).");
     }
   }
 
@@ -221,6 +246,7 @@ class TelekomAvailabilityCard extends HTMLElement {
   }
 
   async _search() {
+    this._centered = true;
     const query = this._query.value.trim();
     const version = ++this._searchVersion;
     this._clearResults();
@@ -280,24 +306,27 @@ class TelekomAvailabilityCardEditor extends HTMLElement {
           border: 1px solid var(--divider-color); border-radius: 6px; font: inherit; }
       </style>
       <label>Titel<input name="title" type="text"></label>
-      <label>Kartenhöhe (px)<input name="height" type="number" min="280" max="1200" step="1" required></label>`;
+      <label>Kartenhöhe (px)<input name="height" type="number" min="280" max="1200" step="1" required></label>
+      <label>Automatisch zentrieren (optional, nur Administrator)<input name="entity" placeholder="sensor.telekom_festnetz_anschlusstechnik"></label>`;
     this._title = this.shadowRoot.querySelector('[name="title"]');
     this._height = this.shadowRoot.querySelector('[name="height"]');
-    for (const input of [this._title, this._height]) {
+    this._entity = this.shadowRoot.querySelector('[name="entity"]');
+    for (const input of [this._title, this._height, this._entity]) {
       input.addEventListener("change", () => this._changed());
     }
   }
 
   setConfig(config) {
     this._config = { ...config };
-    const { title, height } = normalize(config);
+    const { title, height, entity } = normalize(config);
+    this._entity.value = entity;
     this._title.value = title;
     this._height.value = String(height);
   }
 
   _changed() {
     if (!this._height.checkValidity()) return;
-    this._config = { ...this._config, title: this._title.value, height: Number(this._height.value) };
+    this._config = { ...this._config, title: this._title.value, height: Number(this._height.value), entity: this._entity.value.trim() };
     this.dispatchEvent(new CustomEvent("config-changed", {
       detail: { config: this._config }, bubbles: true, composed: true,
     }));

@@ -19,3 +19,7 @@ class TelekomEntity(CoordinatorEntity):
             model="Festnetz-Verfügbarkeitsprüfung",
             configuration_url="https://www.telekom.de/netz/dsl-vdsl-lte-verfuegbarkeit",
         )
+
+    @property
+    def extra_state_attributes(self):
+        return {"stale": self.coordinator.data.stale}

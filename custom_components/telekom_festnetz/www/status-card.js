@@ -71,6 +71,7 @@ class TelekomStatusCard extends HTMLElement {
     const a = state?.attributes || {};
     const card = this._card;
     const wasOpen = card.querySelector("details")?.open;
+    const historyOpen = card.querySelectorAll("details")[1]?.open;
     card.replaceChildren(node("h2",this._config.title ?? "Telekom Anschluss"));
     if (!state || state.state === "unavailable" || !a.checked_at) {
       card.append(node("div","Keine aktuellen Daten verfügbar. Wähle bei Bedarf den Sensor Anschlusstechnik.","muted"));
@@ -78,6 +79,8 @@ class TelekomStatusCard extends HTMLElement {
     }
     card.append(node("div",technologies[state.state] || "Unbekannt","muted"),
       node("div",status[a.availability_status] || status.unknown,"badge"));
+    if (a.stale) card.append(node("div","Veraltete Daten – letzte Telekom-Abfrage fehlgeschlagen.","warning"));
+    else if (a.tmap_check && !["ok","regio_ok","no_available_fiber","no_kls_id"].includes(a.tmap_check)) card.append(node("div","T-Map-Zusatzprüfung fehlgeschlagen – Tarifangaben möglicherweise unvollständig.","warning"));
     const rates = node("div",undefined,"rates");
     for (const [label,value] of [["Download",a.preferred_download_mbit_s],["Upload",a.preferred_upload_mbit_s]]) {
       const col = node("div");
@@ -113,7 +116,24 @@ class TelekomStatusCard extends HTMLElement {
         node("div",[technologies[tariff.technology],status[tariff.status],tariff.carrier].filter(Boolean).join(" · "),"muted"));
       details.append(item);
     }
-    card.append(details,node("div","Unverbindliche Anbieterangaben. Keine Bestell- oder Termingarantie.","warning"));
+    card.append(details);
+    const history = node("details");
+    history.open = historyOpen ?? false;
+    const changes = Array.isArray(a.change_history) ? a.change_history : [];
+    history.append(node("summary", "Änderungsverlauf (" + changes.length + ")"));
+    const keys = {technology:"Technik",download:"Download",upload:"Upload",fiber_status:"Ausbaustatus",fiber_availability:"Glasfaser"};
+    const describe = (key,value) => value == null ? "Unbekannt" : key === "download" || key === "upload" ? rate(value)+" Mbit/s" : technologies[value] || rollout[value] || status[value] || String(value);
+    for (const change of changes) {
+      const item = node("div",undefined,"tariff");
+      const date = new Date(change.checked_at);
+      item.append(node("strong",Number.isFinite(date.getTime()) ? date.toLocaleString("de-DE") : "Unbekannt"));
+      for (const [key, values] of Object.entries(change.changes || {})) {
+        if (keys[key] && values) item.append(node("div",keys[key]+": "+describe(key,values.from)+" → "+describe(key,values.to),"muted"));
+      }
+      history.append(item);
+    }
+    if (!changes.length) history.append(node("div","Noch keine Änderungen festgestellt.","muted"));
+    card.append(history,node("div","Unverbindliche Anbieterangaben. Keine Bestell- oder Termingarantie.","warning"));
   }
   getCardSize(){return 7;}
 }

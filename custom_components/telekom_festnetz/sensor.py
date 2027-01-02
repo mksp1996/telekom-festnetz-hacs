@@ -41,6 +41,8 @@ class Bandwidth(TelekomEntity, SensorEntity):
         return {
             "source": "Telekom T-Map" if source == "tmap" else "Telekom ACE",
             "tmap_check": data.tmap_status,
+            "stale": data.stale,
+            "checked_at": data.checked_at.isoformat(),
         }
 
 
@@ -57,6 +59,9 @@ class Technology(TelekomEntity, SensorEntity):
     def extra_state_attributes(self):
         data = self.coordinator.data
         return {
+            "stale": data.stale,
+            "tmap_check": data.tmap_status,
+            "change_history": self.coordinator.history.changes,
             "availability_status": data.availability_status,
             "fiber_availability_status": data.fiber_availability_status,
             "tariffs": [tariff.attributes() for tariff in data.tariffs],
@@ -109,3 +114,7 @@ class LastCheck(TelekomEntity, SensorEntity):
     @property
     def native_value(self):
         return self.coordinator.data.checked_at
+
+    @property
+    def extra_state_attributes(self):
+        return {"stale": self.coordinator.data.stale}

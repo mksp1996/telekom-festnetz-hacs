@@ -29,7 +29,8 @@
           "house_number": "House number",
           "house_number_suffix": "House number suffix",
           "district": "District",
-          "interval": "Check interval (hours)"
+          "interval": "Check interval (hours)",
+          "notify_improvements": "Notify on new fiber offers and faster bandwidth"
         }
       },
       "reconfigure": {
@@ -43,7 +44,31 @@
           "house_number": "House number",
           "house_number_suffix": "House number suffix",
           "district": "District",
-          "interval": "Check interval (hours)"
+          "interval": "Check interval (hours)",
+          "notify_improvements": "Notify on new fiber offers and faster bandwidth",
+          "search_suggestions": "Look up city and street suggestions"
+        }
+      },
+      "reconfigure_location": {
+        "title": "Find city and street",
+        "data": {
+          "city": "City",
+          "street_prefix": "Street prefix"
+        }
+      },
+      "reconfigure_address": {
+        "title": "Confirm new address",
+        "description": "Choose a suggested street or enter the full street name manually. Enter the house number. The full address will then be verified with Telekom.",
+        "data": {
+          "name": "Display name",
+          "postcode": "Postal code",
+          "city": "City",
+          "street": "Street",
+          "house_number": "House number",
+          "house_number_suffix": "House number suffix",
+          "district": "District",
+          "interval": "Check interval (hours)",
+          "notify_improvements": "Notify on new fiber offers and faster bandwidth"
         }
       }
     },

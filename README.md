@@ -1,6 +1,6 @@
 # Telekom Festnetz für Home Assistant (HACS)
 
-**Beta 0.10.0 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
+**Beta 0.11.0 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
 
 Überwacht die vom Telekom-Backend gemeldete maximale Festnetz-Bandbreite, Glasfaser-Angebote und den Ausbaustatus. Kein Router, kein MeinMagenta-Login, keine Bestellung.
 
@@ -18,6 +18,16 @@
 Die Einrichtung prüft die Verbindung, bevor die Adresse gespeichert wird. Bei HTTP 503 oder unbekannter Antwort bitte später erneut versuchen. Mehrere verschiedene Adressen sind möglich.
 
 Manuelle Installation: den Ordner `custom_components/telekom_festnetz` nach `config/custom_components/` kopieren und Home Assistant neu starten.
+
+## Version 0.11.0 – Benachrichtigungen, Verlauf und Karte
+
+- **Benachrichtigungen:** Bei Einrichtung oder unter „Neu konfigurieren“ die Option für neue Glasfaser-Angebote und höhere Bandbreite aktivieren. Bei einer nachgewiesenen Verbesserung erscheint eine Home-Assistant-Benachrichtigung; der erste Vergleichswert erzeugt keine Meldung. Keine Push-Nachrichten an Mobilgeräte ohne eigene Automation.
+- **Änderungsverlauf:** Bis zu 25 Änderungen (Technik, Download, Upload, Glasfaserstatus) pro Adresse werden lokal gespeichert. In der Anschlusskarte unter „Änderungsverlauf“ aufklappen. Ein Adresswechsel beginnt einen neuen Verlauf; vorhandene Recorder-Historie bleibt unverändert. Unvollständige T-Map-Abfragen lösen keine Vergleichsmeldung aus.
+- **Serverprobleme:** Bei einer fehlgeschlagenen Folgeabfrage bleiben die letzten gültigen Werte im laufenden Home Assistant erhalten und erhalten das Attribut `stale: true`. Die Anschlusskarte kennzeichnet veraltete Daten. Die letzte erfolgreiche Prüfung wird nicht fortgeschrieben. Wenn eine zuvor erfolgreiche T-Map-Zusatzprüfung ausfällt, wird ebenfalls der vorige Datensatz beibehalten; beim ersten Start ohne gültige Werte bleibt die bisherige Fehlerbehandlung bestehen. Für Automationen zusätzlich das Attribut `stale` prüfen.
+- **Karten-Zentrierung:** In der vorhandenen Verfügbarkeitskarte optional die Entitäts-ID des gewünschten Anschlusstechnik-Sensors eintragen, z. B. `sensor.telekom_festnetz_anschlusstechnik`. Nur Administratoren dürfen gespeicherte Standortkoordinaten abrufen. Es werden ausschließlich bereits über die exakte KLS-ID validierte Koordinaten genutzt, ohne erneute Suche oder Veröffentlichung in Sensorattributen. Die angezeigten Kartenausschnitte werden wie bisher beim Telekom-Kartendienst geladen. Ohne Auswahl bleibt die Deutschland-Ansicht.
+- **Adressänderung:** Unter „Neu konfigurieren“ optional „Orts- und Straßenvorschläge suchen“ anhaken. Nach Bestätigen folgen Orts- und Straßenwahl, dann die abschließende Adressprüfung. Das direkte Bearbeiten bleibt möglich.
+
+Monatliche Tarifpreise sind in den bisherigen Antworten nicht eindeutig enthalten und werden daher nicht angezeigt. Nach dem Update Home Assistant neu starten und das Dashboard neu laden.
 
 ## Version 0.10.0 – Anschlusskarte und Tarifübersicht
 
@@ -125,7 +135,7 @@ Die Adresse bleibt erhalten; Aktualisierung über HACS und Neustart genügen.
 | Letzte erfolgreiche Prüfung | UTC-Zeitstempel der letzten gültigen Antwort |
 | Jetzt prüfen | Manuelle Abfrage, frühestens fünf Minuten nach dem letzten Abfrageversuch |
 
-Bei Netzwerk- oder Datenformatfehlern werden die Sensoren als technisch nicht verfügbar markiert, nicht als Bandbreite null. Fehlende oder unverstandene Glasfaserwerte erscheinen als unbekannt, nicht als 0 oder aus. Glasfaser wird aus expliziten Datenfeldern und Tarifmerkmalen erkannt, nicht aus hohen DSL-Bandbreiten. Es werden keine Rohantworten oder Adressen in Logs bzw. Entitätsattributen veröffentlicht.
+Bei Netzwerk- oder Datenformatfehlern werden seit 0.11.0 nach einer erfolgreichen Prüfung im laufenden Home Assistant die letzten gültigen Daten als veraltet markiert (`stale: true`), nicht als Bandbreite null. Ohne gültigen Datensatz bleibt die Integration technisch nicht verfügbar. Fehlende oder unverstandene Glasfaserwerte erscheinen als unbekannt, nicht als 0 oder aus. Glasfaser wird aus expliziten Datenfeldern und Tarifmerkmalen erkannt, nicht aus hohen DSL-Bandbreiten. Es werden keine Rohantworten oder Adressen in Logs bzw. Entitätsattributen veröffentlicht.
 
 ## Automation (Beispiel)
 

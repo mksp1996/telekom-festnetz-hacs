@@ -3,8 +3,8 @@ from pathlib import Path
 
 STATIC_PATH = "/telekom-festnetz"
 CARD_PATH = f"{STATIC_PATH}/availability-card.js"
-CARD_RESOURCE = f"{CARD_PATH}?v=0.8.1"
-STATUS_RESOURCE = f"{STATIC_PATH}/status-card.js?v=0.10.0"
+CARD_RESOURCE = f"{CARD_PATH}?v=0.11.0"
+STATUS_RESOURCE = f"{STATIC_PATH}/status-card.js?v=0.11.0"
 STATIC_DIR = Path(__file__).parent / "www"
 CARD_FILE = STATIC_DIR / "availability-card.js"
 

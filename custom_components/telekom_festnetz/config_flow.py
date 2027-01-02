@@ -49,8 +49,8 @@ def _address_unique_id(address):
     return hashlib.sha256(key.encode()).hexdigest()
 
 
-def _address_schema(values, street, street_options=()):
-    return vol.Schema({
+def _address_schema(values, street, street_options=(), reconfigure=False):
+    schema = {
         vol.Required("name", default=values.get("name", "Telekom Festnetz")): cv.string,
         vol.Required("postcode", default=values["postcode"]): cv.string,
         vol.Required("city", default=values["city"]): cv.string,
@@ -58,9 +58,13 @@ def _address_schema(values, street, street_options=()):
         vol.Required("house_number", default=values.get("house_number", "")): cv.string,
         vol.Optional("house_number_suffix", default=values.get("house_number_suffix", "")): cv.string,
         vol.Optional("district", default=values.get("district", "")): cv.string,
+        vol.Optional("notify_improvements", default=values.get("notify_improvements", False)): bool,
         vol.Required("interval", default=values.get("interval", DEFAULT_INTERVAL)): vol.All(
             vol.Coerce(int), vol.Range(min=6, max=168)),
-    })
+    }
+    if reconfigure:
+        schema[vol.Optional("search_suggestions", default=False)] = bool
+    return vol.Schema(schema)
 
 
 class TelekomConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -182,8 +186,20 @@ class TelekomConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         values["name"] = entry.title
         errors = {}
         if user_input is not None:
-            clean = {k: v.strip() if isinstance(v, str) else v for k, v in user_input.items()}
+            clean = {k: v.strip() if isinstance(v, str) else v for k, v in user_input.items() if k != "search_suggestions"}
             values.update(clean)
+            if user_input.get("search_suggestions"):
+                postcode = values.get("postcode", "")
+                if not re.fullmatch(r"[0-9]{5}", postcode):
+                    errors["postcode"] = "invalid_postcode"
+                else:
+                    self._reconfigure_values = values
+                    self._cities = (await self._lookup(postcode)).cities
+                    if postcode != entry.data["postcode"] and len(self._cities) == 1:
+                        values["city"] = self._cities[0]
+                    return await self.async_step_reconfigure_location()
+                return self.async_show_form(step_id="reconfigure",
+                    data_schema=_address_schema(values, values.get("street", ""), reconfigure=True), errors=errors)
             try:
                 address = _address(values)
             except (KeyError, ValueError):
@@ -209,6 +225,30 @@ class TelekomConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         )
 
         return self.async_show_form(
-            step_id="reconfigure", data_schema=_address_schema(values, values.get("street", "")),
+            step_id="reconfigure", data_schema=_address_schema(values, values.get("street", ""), reconfigure=True),
             errors=errors,
         )
+
+    async def async_step_reconfigure_location(self, user_input=None):
+        values = self._reconfigure_values
+        if user_input is not None and user_input["city"].strip():
+            values["city"] = user_input["city"].strip()
+            prefix = user_input.get("street_prefix", "").strip()
+            self._streets = (await self._lookup(values["postcode"], values["city"], prefix)).streets
+            if len(self._streets) == 1 and prefix:
+                values["street"] = self._streets[0]
+            elif prefix:
+                values["street"] = prefix
+            return await self.async_step_reconfigure_address()
+        return self.async_show_form(step_id="reconfigure_location", data_schema=vol.Schema({
+            vol.Required("city", default=values.get("city", "")): _choice(self._cities),
+            vol.Optional("street_prefix", default=values.get("street", "")): cv.string,
+        }), errors={"city": "invalid_address"} if user_input is not None else {})
+
+    async def async_step_reconfigure_address(self, user_input=None):
+        values = self._reconfigure_values
+        if user_input is not None:
+            # Final submission uses the same validated save path as direct editing.
+            return await self.async_step_reconfigure({**values, **user_input})
+        return self.async_show_form(step_id="reconfigure_address",
+                                    data_schema=_address_schema(values, values.get("street", ""), self._streets))

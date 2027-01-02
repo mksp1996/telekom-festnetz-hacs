@@ -79,6 +79,8 @@ class Availability:
     tmap_regio_available: bool = False
     tariffs: tuple[Tariff, ...] = ()
     tariff_list_reported: bool = False
+    stale: bool = False
+    map_coordinates: tuple[float, float] | None = None
 
     @property
     def availability_status(self) -> str:
@@ -516,6 +518,7 @@ async def _async_enrich_tmap(session, address, kls_id, availability):
         if coordinates is None:
             return replace(availability, tmap_status="no_exact_address")
         x, y = coordinates
+        availability = replace(availability, map_coordinates=(math.degrees(2 * math.atan(math.exp(y / 6378137.0)) - math.pi / 2), math.degrees(x / 6378137.0)))
         async with session.get(TMAP_BASE + "hpac/", params={"klsId": kls_id, "x": x, "y": y},
                                timeout=TMAP_TIMEOUT, allow_redirects=False) as response:
             if response.status != 200:

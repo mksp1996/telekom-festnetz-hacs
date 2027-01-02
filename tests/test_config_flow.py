@@ -194,3 +194,19 @@ class TestReconfigureFlow(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["errors"]["base"], "invalid_address")
         check.assert_not_awaited()
         self.flow.async_update_reload_and_abort.assert_not_called()
+
+    async def test_optional_reconfigure_search(self):
+        self.flow._lookup = AsyncMock(side_effect=[
+            flowmod.Suggestions(("Neustadt",), ()),
+            flowmod.Suggestions(("Neustadt",), ("Neue Straße",)),
+        ])
+        result = await self.flow.async_step_reconfigure({"postcode":"54321", "search_suggestions":True})
+        self.assertEqual(result["step_id"], "reconfigure_location")
+        self.assertEqual(field(result,"city")[0].default,"Neustadt")
+        result = await self.flow.async_step_reconfigure_location({"city":"Neustadt","street_prefix":"Neue"})
+        self.assertEqual(result["step_id"],"reconfigure_address")
+        self.assertEqual(field(result,"street")[0].default,"Neue Straße")
+        with patch.object(flowmod, "async_check", AsyncMock()):
+            result = await self.flow.async_step_reconfigure_address({"house_number":"3"})
+        self.assertEqual(result["reason"],"reconfigure_successful")
+        self.assertNotIn("search_suggestions",self.flow.async_update_reload_and_abort.call_args.kwargs["data_updates"])

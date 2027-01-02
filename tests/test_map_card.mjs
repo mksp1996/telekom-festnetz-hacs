@@ -125,3 +125,21 @@ test("native map initialization and toggles manage actual WMS layer", async () =
   card.disconnectedCallback();
   assert.equal(map.removed, true);
 });
+
+test("configured address centering is opt-in and uses the selected sensor", async () => {
+  const {elements} = loadCard();
+  const card = new (elements.get("telekom-availability-card"))();
+  card.setConfig({entity:"sensor.site_anschlusstechnik"});
+  card._map = {};
+  card.isConnected = true;
+  let called, shown;
+  card._hass = {callWS:async req => {called=req;return {lat:50,lon:7,label:"Anschluss"};}};
+  card._showLocation = result => {shown=result;};
+  await card._autoCenter();
+  assert.equal(called.type,"telekom_festnetz/map_location");
+  assert.equal(called.entity_id,"sensor.site_anschlusstechnik");
+  assert.equal(shown.lat,50);
+  called = null;
+  await card._autoCenter();
+  assert.equal(called,null);
+});
