@@ -1,0 +1,19 @@
+name: Home Assistant integration tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install official test framework
+        run: python -m pip install -r requirements_test.txt
+      - name: Test Home Assistant lifecycle
+        run: python -m pytest -q tests_ha

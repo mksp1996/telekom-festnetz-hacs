@@ -1,0 +1,17 @@
+name: Marketplace validation
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "15 3 * * 1"
+permissions: {}
+jobs:
+  marketplace:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate repository
+        uses: hacs/action@main
+        with:
+          category: integration
+          comment: false

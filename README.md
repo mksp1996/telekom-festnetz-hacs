@@ -1,4 +1,8 @@
-# Telekom Festnetz für Home Assistant (HACS)
+# Telekom Festnetz für Home Assistant (Marketplace / HACS)
+
+[![Marketplace / HACS validation](https://github.com/mksp1996/telekom-festnetz-hacs/actions/workflows/validate.yml/badge.svg)](https://github.com/mksp1996/telekom-festnetz-hacs/actions/workflows/validate.yml) [![Hassfest](https://github.com/mksp1996/telekom-festnetz-hacs/actions/workflows/hassfest.yml/badge.svg)](https://github.com/mksp1996/telekom-festnetz-hacs/actions/workflows/hassfest.yml) [![Home Assistant tests](https://github.com/mksp1996/telekom-festnetz-hacs/actions/workflows/home-assistant.yml/badge.svg)](https://github.com/mksp1996/telekom-festnetz-hacs/actions/workflows/home-assistant.yml)
+
+[![In Home Assistant öffnen](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=mksp1996&repository=telekom-festnetz-hacs&category=integration)
 
 **Beta 0.11.0 — lokale Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
 
@@ -6,7 +10,11 @@
 
 > Die Webschnittstelle ist nicht öffentlich dokumentiert. Ein erfolgreicher Live-Test an einer öffentlichen Adresse bestätigte das Bandbreitenformat (kbit/s) und separate Glasfaser-Tarifdaten sowie Ausbaustatus. Die Angaben sind unverbindlich; insbesondere kann ein Glasfaser-Angebot bereits während des Ausbaus angezeigt werden. Für die tatsächliche Bestellbarkeit bzw. den Aktivierungstermin den offiziellen Telekom-Check verwenden.
 
-## Installation über HACS
+## Installation über Marketplace / HACS
+
+Ab Home Assistant 2026.11: **Einstellungen → Marketplace** öffnen und das Repository über obigen Link hinzufügen. Für ältere Versionen wie folgt über HACS installieren.
+
+
 
 1. HACS öffnen → Menü (⋮) → Benutzerdefinierte Repositories.
 2. URL `https://github.com/mksp1996/telekom-festnetz-hacs` hinzufügen; Typ **Integration**.
@@ -164,6 +172,19 @@ Schnittstellenreferenz: öffentlich einsehbarer [DSL-Monitoring-Client](https://
 
 Nicht mit der Telekom verbunden. Für verbindliche Aussagen bitte den offiziellen Check verwenden.
 
+## Diagnose und Fehler melden
+
+Unter **Einstellungen → Geräte & Dienste → Telekom Festnetz → ⋮ → Diagnose herunterladen** stehen technische Statusdaten zur Verfügung. Die Diagnose enthält weder Adresse noch Koordinaten, KLS-ID, Konfiguration, Titel, Netzbetreiber oder Rohantworten. Bitte prüfe eine Datei trotzdem vor dem Veröffentlichen. Probleme können im [Issue-Tracker](https://github.com/mksp1996/telekom-festnetz-hacs/issues) gemeldet werden.
+
 ## Tests
 
 `python -m unittest discover -s tests -v` (benötigt aiohttp). Tests prüfen den Client, Umrechnung und Parser anhand synthetischer Antworten. Ein erfolgreicher Live-Backend-Test bestätigte auch die neuen 2-Gbit/s-Tarifdaten der T-Map. Ein laufendes Home Assistant wird in diesen Tests nicht gestartet.
+
+Die GitHub-Workflows prüfen das Repository mit der Marketplace-Validierung ohne ignorierte Prüfungen und Hassfest. Ein separater Lifecycle-Test nutzt das offizielle `pytest-homeassistant`-Paket (Home Assistant 2026.11.3 / Python ≥ 3.14.2) und synthetische Providerantworten:
+
+```bash
+python -m pip install -r requirements_test.txt
+python -m pytest -q tests_ha
+```
+
+Dieser Test prüft Laden/Entladen, Bandbreiten, Einheiten und den Umgang mit einem Ausfall. Ein echter Telekom-Live-Test und ein Test der Dashboard-Karten in einer produktiven HA-Instanz sind davon unabhängig.
