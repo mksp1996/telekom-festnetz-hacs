@@ -27,11 +27,12 @@ function loadCard() {
     HTMLElement: Element,
     customElements: { get: key => elements.get(key), define: (key, value) => elements.set(key, value) },
     window: {},
+    setTimeout, clearTimeout,
     document: { createElement: key => new (elements.get(key))() },
     ResizeObserver: class { observe() {} disconnect() {} },
     CustomEvent: class { constructor(type, options) { Object.assign(this, { type }, options); } },
   };
-  vm.runInNewContext(source + "\nthis.testLayers = coverageLayers; this.testCoordinates = coordinateQuery;", context);
+  vm.runInNewContext(source + "\nthis.testCoordinates = coordinateQuery; this.testQueue = CoverageQueue;", context);
   return { context, elements };
 }
 
@@ -78,12 +79,8 @@ test("visual editor emits config changes with type retained", () => {
   assert.equal(editor.event.detail.config.height, 600);
 });
 
-test("coverage layers use real WMS identifiers with fiber above DSL", () => {
+test("coordinate parsing rejects out-of-range points", () => {
   const { context } = loadCard();
-  assert.equal(context.testLayers(true, true), "public:coverage_fixedline_dsl,public:coverage_fixedline_fiber");
-  assert.equal(context.testLayers(true, false), "public:coverage_fixedline_fiber");
-  assert.equal(context.testLayers(false, true), "public:coverage_fixedline_dsl");
-  assert.equal(context.testLayers(false, false), "");
   const point = context.testCoordinates("50.70804, 7.12817");
   assert.equal(point.lat, 50.70804);
   assert.equal(point.lon, 7.12817);
@@ -98,8 +95,13 @@ test("native map initialization and toggles manage actual WMS layer", async () =
     remove() { this.removed = true; },
   };
   function tile(url, options) {
-    return { url, options, on() {}, addTo(map) { this.map = map; map.layers.add(this); return this; },
-      remove() { this.map?.layers.delete(this); }, setParams(p) { this.options = { ...this.options, ...p }; } };
+    return { url, options, handlers: {}, redrawCount:0,
+      on(event, handler) { this.handlers[event] = handler; },
+      emit(event, tile) { this.handlers[event]?.({tile}); },
+      addTo(map) { this.map = map; map.layers.add(this); return this; },
+      remove() { this.map?.layers.delete(this); },
+      redraw() { this.redrawCount++; }
+    };
   }
   tile.wms = tile;
   let mapOptions;
@@ -113,15 +115,47 @@ test("native map initialization and toggles manage actual WMS layer", async () =
   assert.equal(mapOptions.scrollWheelZoom, true);
   assert.equal(mapOptions.minZoom, 4);
   assert.equal(mapOptions.maxZoom, 18);
-  assert.equal(card._coverage.url, "https://t-map.telekom.de/tmap2/geoserver/public/tmap/public/wms");
-  assert.equal(card._coverage.options.transparent, true);
-  assert.equal(map.layers.size, 2);
+  const {dsl, fiber} = card._coverage;
+  assert.equal(dsl.url, "https://t-map.telekom.de/tmap2/geoserver/public/tmap/public/wms");
+  assert.equal(fiber.options.transparent, true);
+  assert.equal(fiber.options.tileSize, 512);
+  assert.equal(dsl.options.layers, "public:coverage_fixedline_dsl");
+  assert.equal(fiber.options.layers, "public:coverage_fixedline_fiber");
+  assert.ok(fiber.options.zIndex > dsl.options.zIndex);
+  assert.equal(map.layers.size, 3);
+
+  // DSL fails; the working fiber layer remains visible.
+  const failedTile = {};
+  fiber.emit("tileload", {});
+  dsl.emit("tileerror", failedTile);
+  assert.ok(card._networkMessage.textContent.includes("DSL: nicht erreichbar"));
+  assert.ok(!card._networkMessage.textContent.includes("Glasfaser:"));
+  assert.equal(map.layers.has(fiber), true);
+  assert.equal(card._retry.hidden, false);
+  card._retryCoverage();
+  assert.equal(dsl.redrawCount, 1);
+  assert.equal(fiber.redrawCount, 0);
+  card._retryCoverage(); // rate limited
+  assert.equal(dsl.redrawCount, 1);
+  dsl.emit("tileload", failedTile);
+  assert.equal(card._network.hidden, true);
+
+  const otherTile = {};
+  dsl.emit("tileerror", otherTile);
+  assert.ok(card._networkMessage.textContent.includes("teilweise nicht erreichbar"));
+  dsl.emit("tileunload", otherTile);
+  assert.equal(card._network.hidden, true);
+  dsl.emit("tileerror", {});
+  fiber.emit("tileerror", {});
   card._dsl.checked = false;
   card._updateCoverage();
-  assert.equal(card._coverage.options.layers, "public:coverage_fixedline_fiber");
+  assert.equal(map.layers.size, 2);
+  assert.ok(!card._networkMessage.textContent.includes("DSL:"));
+  assert.ok(card._networkMessage.textContent.includes("Glasfaser:"));
   card._fiber.checked = false;
   card._updateCoverage();
   assert.equal(map.layers.size, 1);
+  assert.equal(card._network.hidden, true);
   card.disconnectedCallback();
   assert.equal(map.removed, true);
 });
@@ -142,4 +176,54 @@ test("configured address centering is opt-in and uses the selected sensor", asyn
   called = null;
   await card._autoCenter();
   assert.equal(called,null);
+});
+
+test("coverage queue serializes requests, cancels and backs off on errors", () => {
+  const {context} = loadCard();
+  let time = 100000;
+  const timers = new Map();
+  let serial = 0;
+  context.Date = {now: () => time};
+  context.setTimeout = (fn, delay) => {const id = ++serial; timers.set(id, {fn, at:time+delay}); return id;};
+  context.clearTimeout = id => timers.delete(id);
+  const tick = (ms = 0) => {
+    time += ms;
+    while (true) {
+      const due = [...timers].find(([, v]) => v.at <= time);
+      if (!due) return;
+      timers.delete(due[0]);
+      due[1].fn();
+    }
+  };
+  const queue = new context.testQueue();
+  const a={}, b={}, cancelled={}, c={}, d={};
+  const results=[];
+  const done=(err, tile)=>results.push({err,tile});
+  queue.enqueue(a,"a",done);
+  queue.enqueue(b,"b",done);
+  queue.enqueue(cancelled,"cancelled",done);
+  queue.cancel(cancelled);
+  tick();
+  assert.equal(a.src,"a");
+  assert.equal(b.src,undefined);
+  a.onload();
+  tick(499);
+  assert.equal(b.src,undefined);
+  tick(1);
+  assert.equal(b.src,"b");
+  queue.enqueue(c,"c",done);
+  b.onerror();
+  tick(500);
+  assert.equal(c.src,undefined);
+  assert.equal(cancelled.src,undefined);
+  assert.equal(results.length,3);
+  assert.equal(results[0].err,null);
+  assert.ok(results[1].err && results[2].err);
+  assert.equal(queue.blockedUntil, time+29500);
+  tick(29500);
+  queue.enqueue(d,"d",done);
+  tick();
+  assert.equal(d.src,"d");
+  queue.dispose();
+  assert.equal(timers.size,0);
 });

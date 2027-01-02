@@ -4,7 +4,7 @@
 
 [![In Home Assistant öffnen](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=mksp1996&repository=telekom-festnetz-hacs&category=integration)
 
-**Version 1.0.0 — benutzerdefinierte Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
+**Version 1.0.1 — benutzerdefinierte Integration für den adressbezogenen Telekom-Verfügbarkeitscheck.**
 
 Überwacht die vom Telekom-Backend gemeldete maximale Festnetz-Bandbreite, Glasfaser-Angebote und den Ausbaustatus. Kein Router, kein MeinMagenta-Login, keine Bestellung.
 
@@ -26,6 +26,14 @@ Ab Home Assistant 2026.11: **Einstellungen → Marketplace** öffnen und das Rep
 Die Einrichtung prüft die Verbindung, bevor die Adresse gespeichert wird. Bei HTTP 503 oder unbekannter Antwort bitte später erneut versuchen. Mehrere verschiedene Adressen sind möglich.
 
 Manuelle Installation: den Ordner `custom_components/telekom_festnetz` nach `config/custom_components/` kopieren und Home Assistant neu starten.
+
+## Version 1.0.1 – Verfügbarkeitskarte bei Netzstörungen
+
+- Glasfaser und DSL werden getrennt geladen. Bereits erfolgreich geladene Kacheln einer Ebene bleiben sichtbar, auch wenn die andere Ebene ausfällt. Bei einem Fehler werden neue WMS-Anfragen für beide Ebenen vorübergehend pausiert, um den Dienst zu entlasten.
+- Die Karte zeigt Lade- und Fehlerstatus pro Ebene; das Ausblenden einer gestörten Ebene entfernt deren Warnung. „Netzdaten neu laden“ wiederholt nur fehlgeschlagene aktive Ebenen, höchstens alle 30 Sekunden. Größere WMS-Kacheln und eine gemeinsame Warteschlange reduzieren die Anfragerate; bei Fehlern wird der Netzdienst für 30 Sekunden nicht erneut angefragt.
+- Bei einer Störung der Telekom-Kartendienste bleiben die Grundkarte und die Adresssuche unabhängig nutzbar. Fehlende Flächen bedeuten nicht fehlende Verfügbarkeit. Die offiziellen Kartendienste können weiterhin vorübergehend ausfallen.
+
+Nach dem Update Home Assistant neu starten und das Dashboard neu laden.
 
 ## Version 1.0.0 – Stabile Veröffentlichung
 

@@ -22,16 +22,84 @@ function normalize(config = {}) {
   return { title, height, entity };
 }
 
-function coverageLayers(fiber, dsl) {
-  // Fiber is rendered above copper when both are selected.
-  return [dsl && DSL, fiber && FIBER].filter(Boolean).join(",");
-}
-
 function coordinateQuery(query) {
   const match = /^(-?\d+(?:\.\d+)?)\s*[,;]\s*(-?\d+(?:\.\d+)?)$/.exec(query);
   if (!match) return null;
   const lat = Number(match[1]), lon = Number(match[2]);
   return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon, label: query } : null;
+}
+
+// The WMS service can reject bursts of parallel GetMap requests.
+const REQUEST_GAP = 500;
+const ERROR_PAUSE = 30000;
+const TILE_TIMEOUT = 20000;
+
+class CoverageQueue {
+  constructor() {
+    this.pending = [];
+    this.active = null;
+    this.blockedUntil = 0;
+    this.nextStart = 0;
+  }
+  enqueue(tile, url, done) {
+    this.pending.push({tile, url, done});
+    this._schedule();
+  }
+  _schedule() {
+    if (this.active || this.timer || !this.pending.length) return;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this._start();
+    }, Math.max(0, this.nextStart - Date.now()));
+  }
+  _start() {
+    if (Date.now() < this.blockedUntil) {
+      // Fail pending tiles locally instead of continuing to bombard the provider.
+      const pending = this.pending.splice(0);
+      for (const job of pending) job.done(new Error("WMS cooldown"), job.tile);
+      return;
+    }
+    const job = this.pending.shift();
+    if (!job) return;
+    this.active = job;
+    const finish = error => {
+      if (this.active !== job) return;
+      clearTimeout(job.timeout);
+      job.tile.onload = job.tile.onerror = null;
+      this.active = null;
+      this.nextStart = Date.now() + REQUEST_GAP;
+      if (error) this.blockedUntil = Date.now() + ERROR_PAUSE;
+      job.done(error, job.tile);
+      this._schedule();
+    };
+    job.tile.onload = () => finish(null);
+    job.tile.onerror = () => finish(new Error("WMS tile unavailable"));
+    job.timeout = setTimeout(() => {
+      finish(new Error("WMS tile timeout"));
+      job.tile.removeAttribute("src");
+    }, TILE_TIMEOUT);
+    job.tile.src = job.url;
+  }
+  cancel(tile) {
+    this.pending = this.pending.filter(job => job.tile !== tile);
+    if (this.active?.tile === tile) {
+      clearTimeout(this.active.timeout);
+      tile.onload = tile.onerror = null;
+      this.active = null;
+      this.nextStart = Date.now() + REQUEST_GAP;
+      this._schedule();
+    }
+  }
+  dispose() {
+    clearTimeout(this.timer);
+    this.timer = null;
+    this.pending = [];
+    if (this.active) {
+      clearTimeout(this.active.timeout);
+      this.active.tile.onload = this.active.tile.onerror = null;
+      this.active = null;
+    }
+  }
 }
 
 let leafletPromise;
@@ -71,8 +139,11 @@ class TelekomAvailabilityCard extends HTMLElement {
     this._generation = (this._generation || 0) + 1;
     this._searchVersion++;
     this._resize?.disconnect();
+    this._queue?.dispose();
     this._map?.remove();
+    this._queue = null;
     this._map = this._coverage = this._marker = null;
+    this._layerStatus = null;
     this._starting = false;
     this._centered = false;
   }
@@ -110,6 +181,8 @@ class TelekomAvailabilityCard extends HTMLElement {
         .results { display:grid; gap:4px; padding:0 12px 8px; }
         .results[hidden], .message[hidden], [hidden] { display:none !important; }
         .results button { text-align:left; }
+        .network-status { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:0 12px 8px; font-size:12px; color:var(--secondary-text-color); }
+        .network-status a { color:var(--primary-color); }
         .message { color:var(--secondary-text-color); font-size:12px; padding:0 12px 8px; }
         .leaflet-container a { color:#176594; }
         .leaflet-control-attribution { font-size:10px; }
@@ -128,6 +201,11 @@ class TelekomAvailabilityCard extends HTMLElement {
         </div>
         <div class="results" hidden></div>
         <div class="message" role="status" hidden></div>
+        <div class="network-status" hidden>
+          <span class="network-message" role="status"></span>
+          <button type="button" class="retry">Netzdaten neu laden</button>
+          <a href="https://t-map.telekom.de/tmap2/coverage_checker/" target="_blank" rel="noopener noreferrer">Telekom-Karte prüfen</a>
+        </div>
         <div class="map-wrap"><div class="map" aria-label="Interaktive Festnetz-Verfügbarkeitskarte"></div></div>
         <div class="legend" aria-label="Legende">
           <span data-layer="fiber"><i class="f2"></i> 2.000 Mbit/s</span>
@@ -144,6 +222,10 @@ class TelekomAvailabilityCard extends HTMLElement {
     this._fiber = q(".fiber");
     this._dsl = q(".dsl");
     this._message = q(".message");
+    this._network = q(".network-status");
+    this._networkMessage = q(".network-message");
+    this._retry = q(".retry");
+    this._retry.addEventListener("click", () => this._retryCoverage());
     this._results = q(".results");
     this._query = q("input[type=search]");
     q("form").addEventListener("submit", event => { event.preventDefault(); this._search(); });
@@ -172,18 +254,40 @@ class TelekomAvailabilityCard extends HTMLElement {
       this._map = L.map(this._mapNode, { minZoom: 4, maxZoom: 18, scrollWheelZoom: true });
       this._map.attributionControl.setPrefix("Leaflet");
       this._fitGermany();
+      this._layerStatus = new Map();
+      this._queue = new CoverageQueue();
       const base = L.tileLayer(BASE_URL, {
         maxZoom: 18, noWrap: true, updateWhenIdle: true,
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',
-      }).addTo(this._map);
-      this._coverage = L.tileLayer.wms(WMS_URL, {
-        layers: coverageLayers(true, true), version: "1.1.1", format: "image/png",
-        transparent: true, uppercase: true, opacity: 0.75, maxZoom: 18,
-        noWrap: true, updateWhenIdle: true, zIndex: 2,
-        attribution: 'Netzdaten: <a href="https://t-map.telekom.de/tmap2/coverage_checker/" target="_blank" rel="noopener">Telekom</a>',
       });
       this._observeLayer(base, "Grundkarte");
-      this._observeLayer(this._coverage, "Netzdaten");
+      base.addTo(this._map);
+      // Independent WMS requests: an error for one technology must not
+      // suppress the other technology's coverage.
+      const options = {
+        version: "1.1.1", format: "image/png", transparent: true,
+        uppercase: true, opacity: 0.6, maxZoom: 18, noWrap: true,
+        updateWhenIdle: true, tileSize: 512, keepBuffer: 0,
+        attribution: 'Netzdaten: <a href="https://t-map.telekom.de/tmap2/coverage_checker/" target="_blank" rel="noopener">Telekom</a>',
+      };
+      this._coverage = {
+        dsl: L.tileLayer.wms(WMS_URL, { ...options, layers: DSL, zIndex: 2 }),
+        fiber: L.tileLayer.wms(WMS_URL, { ...options, layers: FIBER, zIndex: 3 }),
+      };
+      for (const layer of Object.values(this._coverage)) {
+        // Queue large WMS tiles across both layers; keep Leaflet's normal
+        // geographic URL generation and tile completion callbacks.
+        layer.createTile = (coords, done) => {
+          const tile = document.createElement("img");
+          tile.alt = "";
+          this._queue.enqueue(tile, layer.getTileUrl(coords), done);
+          return tile;
+        };
+        layer.on("tileabort", ({tile}) => this._queue?.cancel(tile));
+        layer.on("tileunload", ({tile}) => this._queue?.cancel(tile));
+      }
+      this._observeLayer(this._coverage.dsl, "DSL");
+      this._observeLayer(this._coverage.fiber, "Glasfaser");
       this._updateCoverage();
       this._resize = new ResizeObserver(() => this._map?.invalidateSize({ pan: false }));
       this._resize.observe(this._mapNode);
@@ -212,9 +316,59 @@ class TelekomAvailabilityCard extends HTMLElement {
   }
 
   _observeLayer(layer, label) {
-    layer.on("tileerror", () => {
-      this._setMessage(`${label}: einzelne Kacheln nicht erreichbar. Fehlende Flächen sind keine Aussage zur Verfügbarkeit.`);
+    const status = { label, failed: new Set(), loaded: new Set(), loading: false };
+    this._layerStatus.set(layer, status);
+    const render = () => this._renderLayerStatus();
+    layer.on("loading", () => { status.loading = true; render(); });
+    layer.on("tileerror", ({ tile }) => {
+      status.failed.add(tile);
+      status.loaded.delete(tile);
+      render();
     });
+    layer.on("tileload", ({ tile }) => {
+      status.failed.delete(tile);
+      status.loaded.add(tile);
+      render();
+    });
+    layer.on("tileunload", ({ tile }) => {
+      status.failed.delete(tile);
+      status.loaded.delete(tile);
+      render();
+    });
+    layer.on("load", () => { status.loading = false; render(); });
+  }
+
+  _renderLayerStatus() {
+    if (!this._map || !this._layerStatus) return;
+    const active = [...this._layerStatus].filter(([layer]) => this._map.hasLayer(layer));
+    const failed = active.filter(([, status]) => status.failed.size);
+    const loading = active.filter(([, status]) => status.loading);
+    const details = failed.map(([, status]) =>
+      `${status.label}: ${status.loaded.size ? "teilweise nicht erreichbar" : "nicht erreichbar"}`);
+    if (loading.length) details.push(`${loading.map(([, status]) => status.label).join(", ")}: wird geladen …`);
+    this._network.hidden = !details.length;
+    this._networkMessage.textContent = details.length
+      ? details.join(" · ") + (failed.length ? ". Fehlende Flächen sind keine Aussage zur Verfügbarkeit." : "")
+      : "";
+    this._retry.hidden = !failed.length;
+    this._retry.disabled = failed.some(([, status]) => status.loading);
+  }
+
+  _retryCoverage() {
+    if (!this._map || !this._layerStatus) return;
+    // Manual retries only, throttled to avoid flooding an unavailable service.
+    const now = Date.now();
+    if (now < (this._queue?.blockedUntil || 0) || (this._lastRetry && now - this._lastRetry < ERROR_PAUSE)) {
+      this._renderLayerStatus();
+      this._networkMessage.textContent += " Bitte mindestens 30 Sekunden zwischen Wiederholungen warten.";
+      return;
+    }
+    const failed = [...this._layerStatus].filter(([layer, status]) =>
+      this._map.hasLayer(layer) && status.failed.size && !status.loading);
+    if (!failed.length) return;
+    this._lastRetry = now;
+    for (const [layer] of failed) layer.redraw();
+    this._renderLayerStatus();
   }
 
   _fitGermany() {
@@ -226,13 +380,19 @@ class TelekomAvailabilityCard extends HTMLElement {
       for (const item of this.shadowRoot.querySelectorAll(`[data-layer="${name}"]`)) item.hidden = !input.checked;
     }
     if (!this._map || !this._coverage) return;
-    const layers = coverageLayers(this._fiber.checked, this._dsl.checked);
-    if (layers) {
-      this._coverage.setParams({ layers }, !this._map.hasLayer(this._coverage));
-      if (!this._map.hasLayer(this._coverage)) this._coverage.addTo(this._map);
-    } else {
-      this._coverage.remove();
+    for (const [name, input] of [["fiber", this._fiber], ["dsl", this._dsl]]) {
+      const layer = this._coverage[name];
+      const status = this._layerStatus.get(layer);
+      if (input.checked && !this._map.hasLayer(layer)) {
+        layer.addTo(this._map);
+      } else if (!input.checked && this._map.hasLayer(layer)) {
+        layer.remove();
+        status.failed.clear();
+        status.loaded.clear();
+        status.loading = false;
+      }
     }
+    this._renderLayerStatus();
   }
 
   _setMessage(text) {
